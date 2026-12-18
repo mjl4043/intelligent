@@ -187,6 +187,21 @@
       el.style.left = `${50 + 44 * Math.cos(a)}%`;
       el.style.top = `${50 + 44 * Math.sin(a)}%`;
       box.append(el);
+      // First hand throws first this round; last hand (the seat before) throws last.
+      // Drawn as its own layer, so held fans never cover it.
+      if (Number.isInteger(state.starter)) {
+        const first = state.starter, last = (state.starter + n - 1) % n;
+        if (i === first || i === last) {
+          const hb = document.createElement('div');
+          hb.className = `hand-badge ${i === first ? 'first' : 'last'}`;
+          hb.textContent = i === first ? '1st hand' : 'Last hand';
+          hb.title = i === first ? 'Throws first this round' : 'Throws last this round';
+          hb.style.left = el.style.left;
+          hb.style.top = el.style.top;
+          hb.style.setProperty('--dy', `${el.offsetHeight / 2}px`);
+          box.append(hb);
+        }
+      }
       // Cards are held face down, fanned toward the table. Your own hand is below.
       const rot = `${(a * 180) / Math.PI + 270}deg`;
       const count = state.handCount ? state.handCount[i] : 0;
@@ -604,8 +619,24 @@
   }
   const toggleReady = () => sendMsg({ type: 'ready', on: !(state && (state.ready || []).includes(seat)) });
 
+  // Shuffle again: open until the first card is played. Shows how many have agreed.
+  function renderShuffle() {
+    const b = $('btnShuffle');
+    const show = !!(state && state.fresh && seat >= 0);
+    b.classList.toggle('hidden', !show);
+    if (!show) return;
+    const votes = new Set(state.shuffle || []);
+    const humans = players.filter((p, i) => !p.bot && !(lobby && lobby.players[i] && !lobby.players[i].online)).map((p) => p.i);
+    const yes = humans.filter((i) => votes.has(i)).length;
+    const mine = votes.has(seat);
+    b.textContent = mine ? `✓ Shuffle again (${yes}/${humans.length})` : `🔀 Shuffle again${yes ? ` (${yes}/${humans.length})` : ''}`;
+    b.classList.toggle('on', mine);
+    b.title = mine ? 'Tap to take back your vote' : 'If everyone agrees before the first card, all cards are dealt again';
+  }
+
   function render() {
     if (!state) return;
+    renderShuffle();
     renderReady();
     renderSeats();
     renderTable();
@@ -827,7 +858,8 @@
         showScreen('game');
         render();
         renderOver();
-        if (!m.resume) toast(`New round. ${nameOf(state.turn)} starts.`);
+        if (m.reshuffled) toast(`🔀 Everyone agreed. Cards shuffled and dealt again. ${nameOf(state.turn)} still starts.`, 3200);
+        else if (!m.resume) toast(`New round. ${nameOf(state.turn)} starts.`);
         break;
       }
       case 'hand': {
@@ -924,6 +956,7 @@
   $('optLive').onchange = (e) => sendMsg({ type: 'options', livePoints: e.target.checked });
   $('optLevel').onchange = (e) => sendMsg({ type: 'options', botLevel: e.target.value });
   $('btnStart').onclick = () => { SFX.unlock(); sendMsg({ type: 'start' }); };
+  $('btnShuffle').onclick = () => sendMsg({ type: 'shuffle', on: !(state && (state.shuffle || []).includes(seat)) });
   $('btnNext').onclick = toggleReady;
   $('btnReadyBar').onclick = toggleReady;
   $('btnResults').onclick = () => { resultsClosed = false; renderOver(); };

@@ -111,6 +111,9 @@ function publicState(room) {
   if (room.opts.livePoints || r.phase === 'over') s.pilePoints = r.piles.map(G.sumPoints);
   if (r.phase === 'over') s.piles = r.piles;
   if (room.status === 'between') { s.ready = [...room.ready]; s.waiting = waitingFor(room); }
+  // Before the first card of a round, players may vote to shuffle and deal again.
+  s.fresh = room.status === 'playing' && r.log.length === 0 && r.phase === 'throw';
+  s.shuffle = [...room.shuffle];
   return s;
 }
 function sendPrivate(room, i) {
@@ -184,12 +187,28 @@ function maybeNextRound(room) {
   else broadcast(room, { type: 'ready', ready: [...room.ready], waiting: waitingFor(room) });
 }
 
-function startRound(room, starter) {
+// Shuffle again: every player who is here must agree, before anyone has played a card.
+// Bots always agree. The new deal keeps the same first and last hands.
+const SHUFFLE_WINDOW_MS = +(process.env.SHUFFLE_MS || 8000); // a bot holding first hand waits this long, so people can vote
+function maybeReshuffle(room) {
+  const r = room.round;
+  if (room.status !== 'playing' || !r || r.log.length || r.phase !== 'throw') return;
+  const humans = room.players.map((p, i) => i).filter((i) => !room.players[i].bot && room.players[i].ws);
+  if (!humans.length || !humans.every((i) => room.shuffle.has(i))) {
+    broadcast(room, { type: 'update', events: [], state: publicState(room) });
+    return;
+  }
+  startRound(room, r.starter, true);
+}
+
+function startRound(room, starter, reshuffled) {
   room.ready = new Set();
+  room.shuffle = new Set();
   room.round = G.createRound(room.players.length, starter, rnd);
   room.status = 'playing';
-  schedule(room, 1800);
-  broadcast(room, { type: 'start', players: publicPlayers(room), state: publicState(room) });
+  const pl = room.players[starter];
+  schedule(room, pl.bot || !pl.ws ? SHUFFLE_WINDOW_MS : 1800);
+  broadcast(room, { type: 'start', reshuffled: !!reshuffled, players: publicPlayers(room), state: publicState(room) });
   sendPrivates(room);
 }
 
@@ -232,7 +251,7 @@ wss.on('connection', (ws) => {
       case 'create': {
         if (room) return;
         if (rooms.size >= MAX_ROOMS) return send(ws, { type: 'error', text: 'Server is full. Try later.' });
-        const r = { code: newCode(), status: 'lobby', players: [], opts: { livePoints: false, botLevel: 'genius' }, voice: {}, ready: new Set(), match: null, round: null, timer: null, stamp: 0, next: 0, deadline: null };
+        const r = { code: newCode(), status: 'lobby', players: [], opts: { livePoints: false, botLevel: 'genius' }, voice: {}, ready: new Set(), shuffle: new Set(), match: null, round: null, timer: null, stamp: 0, next: 0, deadline: null };
         r.players.push({ name: cleanName(m.name), token: newToken(), ws: null, bot: false });
         rooms.set(r.code, r);
         attach(r, 0);
@@ -287,6 +306,14 @@ wss.on('connection', (ws) => {
         if (!room || !isHost || room.status !== 'lobby' || room.players.length < G.MIN_PLAYERS) return;
         room.match = G.createMatch(room.players.length);
         startRound(room, crypto.randomInt(room.players.length));
+        break;
+      }
+      case 'shuffle': {
+        // Vote (or take back the vote) to shuffle and deal again. Only before the first card.
+        const r = room && room.round;
+        if (!r || seat < 0 || room.status !== 'playing' || r.log.length || r.phase !== 'throw') return;
+        if (m.on === false) room.shuffle.delete(seat); else room.shuffle.add(seat);
+        maybeReshuffle(room);
         break;
       }
       case 'ready': {
@@ -366,6 +393,7 @@ wss.on('connection', (ws) => {
       lobbyUpdate(room);
       if (room.status === 'playing' && room.round.turn === seat) schedule(room, 800); // a bot plays for them
       if (room.status === 'between') { room.ready.delete(seat); maybeNextRound(room); } // don't wait for someone who left
+      if (room.status === 'playing' && room.shuffle.size) { room.shuffle.delete(seat); maybeReshuffle(room); }
     }
     if (room.players.every((p) => p.bot || !p.ws)) {
       const r = room;

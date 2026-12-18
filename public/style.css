@@ -65,6 +65,10 @@ select { font: inherit; color: var(--ink); background: #0006; border: 1px solid 
 #btnVoice.on, #btnVoiceLobby.on { background: linear-gradient(180deg, #7ee08a, #2e9e4a); color: #08310f; border-color: #b9f5c1; }
 .seat.talk { box-shadow: 0 0 0 2px #7ee08a, 0 0 20px #7ee08a99 !important; }
 #players li.talk { color: #a6f0ae; }
+.hand-badge { position: absolute; z-index: 6; pointer-events: auto; transform: translate(-50%, calc(var(--dy, 30px) - 6px)); white-space: nowrap;
+  font-size: 10px; font-weight: 800; letter-spacing: .3px; padding: 1px 7px; border-radius: 8px; box-shadow: 0 2px 4px #0008; }
+.hand-badge.first { background: linear-gradient(180deg, #8fd3ff, #3a8fd0); color: #062437; }
+.hand-badge.last { background: linear-gradient(180deg, #ffb38a, #d0623a); color: #3a1206; }
 .seat .vbadge { position: absolute; bottom: -8px; right: -6px; font-size: 13px; background: #0a2219; border: 1px solid #ffffff2e; border-radius: 10px; padding: 0 4px; }
 #main { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 280px; grid-template-rows: minmax(0, 1fr); }
 #playArea { min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 10px 14px 8px; gap: 8px; }
@@ -108,7 +112,7 @@ select { font: inherit; color: var(--ink); background: #0006; border: 1px solid 
 .seat.mine { background: #12392be6; border-color: #e6b84f55; }
 .seat .lost { position: absolute; top: -7px; right: -6px; background: var(--red); color: #fff; font-size: 11px; font-weight: 800; border-radius: 10px; padding: 1px 6px; }
 .seat .mag { position: absolute; top: -9px; left: -6px; font-size: 15px; filter: drop-shadow(0 1px 1px #000); }
-.seat .away { position: absolute; bottom: -8px; left: 50%; transform: translateX(-50%); font-size: 10px; background: #555; border-radius: 6px; padding: 0 5px; }
+.seat .away { position: absolute; top: -8px; left: 50%; transform: translateX(-50%); font-size: 10px; background: #555; border-radius: 6px; padding: 0 5px; }
 .seat.offline { opacity: .6; }
 .seat.turn { background: hsl(var(--h) 50% 22% / .95); box-shadow: 0 0 0 2px var(--gold), 0 0 20px #e6b84f90; animation: pulse 1.6s ease-in-out infinite; }
 @keyframes pulse { 50% { box-shadow: 0 0 0 2px var(--gold), 0 0 32px #e6b84fc0; } }
@@ -135,6 +139,8 @@ select { font: inherit; color: var(--ink); background: #0006; border: 1px solid 
 
 #prompt { position: relative; text-align: center; min-height: 22px; font-size: 15px; color: var(--muted); }
 #prompt.me { color: var(--gold-soft); font-weight: 700; }
+#btnShuffle { margin-left: 10px; padding: 3px 10px; font-size: 12px; vertical-align: middle; }
+#btnShuffle.on { background: #3a8fd055; border-color: #8fd3ff; color: #d6efff; }
 #timer { height: 3px; width: 160px; margin: 4px auto 0; background: #ffffff14; border-radius: 2px; overflow: hidden; visibility: hidden; }
 #timer.on { visibility: visible; }
 #timer i { display: block; height: 100%; width: 100%; background: var(--gold); transition: width .25s linear; }

@@ -9,7 +9,7 @@ const G = require('../game');
 const B = require('../bot');
 
 const port = 3217;
-const srv = spawn('node', [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, PORT: String(port), SPEED: '0.02', GENIUS_MS: '30' }, stdio: 'ignore' });
+const srv = spawn('node', [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, PORT: String(port), SPEED: '0.02', GENIUS_MS: '30', SHUFFLE_MS: '40000' }, stdio: 'ignore' });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const origin = `http://127.0.0.1:${port}`;
 
@@ -65,6 +65,24 @@ function act(c) {
     assert.strictEqual(host.hand.length, 12);
     assert(host.hand.every((x) => !guest.hand.includes(x)), 'hands differ');
     assert(!JSON.stringify(guest.msgs).includes('"hands"'), 'no one gets all hands');
+
+    // Shuffle again: one vote is not enough; when everyone agrees, all cards are dealt again
+    // with the same first hand.
+    assert.strictEqual(st.fresh, true, 'shuffle is open before the first card');
+    const handBefore = host.hand.slice();
+    const starts = host.msgs.filter((x) => x.type === 'start').length;
+    host.send({ type: 'shuffle' });
+    await sleep(80);
+    assert.strictEqual(host.msgs.filter((x) => x.type === 'start').length, starts, 'one vote does not shuffle');
+    assert.deepStrictEqual(host.state.shuffle, [0], 'everyone sees the vote');
+    guest.send({ type: 'shuffle' });
+    await sleep(120);
+    const re = host.last('start');
+    assert(re.reshuffled, 'all agreed: dealt again');
+    assert.strictEqual(re.state.starter, st.starter, 'same first hand');
+    assert.strictEqual(re.state.table.length, 4);
+    assert.notDeepStrictEqual(host.hand, handBefore, 'new hand');
+    assert.deepStrictEqual(re.state.shuffle, [], 'votes reset');
 
     // A wrong pick is refused.
     let triedBad = false;
