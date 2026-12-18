@@ -1,0 +1,21 @@
+{
+  "name": "intelligent",
+  "version": "1.0.0",
+  "description": "Intelligent: a multiplayer card game for 3 to 8 players. Score less to win.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test/rules-test.js && node test/e2e.js",
+    "test:ui": "node test/ui.js"
+  },
+  "license": "ISC",
+  "dependencies": {
+    "ws": "^8.23.3"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "devDependencies": {
+    "puppeteer-core": "26.2.0"
+  }
+}

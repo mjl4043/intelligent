@@ -1,0 +1,100 @@
+'use strict';
+// Browser check: the host plays a full round against bots by clicking, on desktop and phone.
+// Writes screenshots to $OUT (default ./shots).
+const { spawn } = require('child_process');
+const path = require('path');
+const fs = require('fs');
+const G = require('../game');
+
+const port = 3218;
+const OUT = process.env.OUT || path.join(__dirname, '..', 'shots');
+fs.mkdirSync(OUT, { recursive: true });
+const srv = spawn('node', [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, PORT: String(port), SPEED: process.env.SPEED || '0.4' }, stdio: 'ignore' });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function play(page, label, bots, shots) {
+  await page.goto(`http://127.0.0.1:${port}/`);
+  await page.$eval('#name', (e) => { e.value = ''; }); await page.type('#name', 'Mredul');
+  await page.click('#btnCreate');
+  await page.waitForSelector('#room:not(.hidden)');
+  for (let i = 0; i < bots; i++) { await page.click('#btnAddBot'); await sleep(80); }
+  await page.screenshot({ path: path.join(OUT, `${label}-lobby.png`) });
+  await page.click('#btnStart');
+  await page.waitForSelector('#game:not(.hidden)');
+  let took = false;
+  let threw = 0;
+  const t0 = Date.now();
+  while (Date.now() - t0 < 120000) {
+    await sleep(120);
+    const s = await page.evaluate(() => ({
+      me: document.querySelector('#prompt').classList.contains('me'),
+      text: document.querySelector('#promptText').textContent,
+      hand: [...document.querySelectorAll('#hand .card')].map((e) => +e.dataset.c),
+      table: [...document.querySelectorAll('#table .card')].map((e) => +e.dataset.c),
+      over: !document.querySelector('#over').classList.contains('hidden'),
+    }));
+    if (s.over) break;
+    if (!s.me) continue;
+    const m = s.text.match(/add up to (\d+)/);
+    if (m && !/Taking it/.test(s.text)) {
+      const combo = G.findCombo(s.table, +m[1]);
+      if (!combo) continue;
+      for (const c of combo) { await page.$eval(`#table .card[data-c="${c}"]`, (e) => e.click()); await sleep(60); }
+      if (!took) { took = true; }
+      await sleep(400);
+    } else if (/Tap a card/.test(s.text) && s.hand.length) {
+      const c = s.hand[Math.floor(s.hand.length / 2)];
+      await page.$eval(`#hand .card[data-c="${c}"]`, (e) => e.click());
+      await sleep(150);
+      if (threw === 1 && shots.mid) await page.screenshot({ path: path.join(OUT, `${label}-lift.png`) });
+      await page.$eval(`#hand .card[data-c="${c}"]`, (e) => e.click());
+      threw++;
+      await sleep(600);
+      if (threw === 2) await page.screenshot({ path: path.join(OUT, `${label}-game.png`) });
+    }
+    // Catch someone picking.
+    if (!shots.pick) {
+      const pend = await page.$('#pending .prow');
+      if (pend) { shots.pick = true; await page.screenshot({ path: path.join(OUT, `${label}-pick.png`) }); }
+    }
+  }
+  await page.waitForSelector('#over:not(.hidden)', { timeout: 20000 });
+  await sleep(400);
+  await page.screenshot({ path: path.join(OUT, `${label}-over.png`) });
+  await page.click('#btnNext');
+  await sleep(1200);
+  if (label === 'phone') {
+    await page.click('#btnBoard');
+    await sleep(500);
+    await page.screenshot({ path: path.join(OUT, `${label}-board.png`) });
+  } else {
+    await page.screenshot({ path: path.join(OUT, `${label}-round2.png`) });
+  }
+  return threw;
+}
+
+(async () => {
+  let browser;
+  try {
+    await sleep(600);
+    const puppeteer = (await import('puppeteer-core')).default;
+    browser = await puppeteer.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: 'new', protocolTimeout: 240000, args: ['--no-sandbox', '--no-first-run'] });
+    const errors = [];
+    const desk = await browser.newPage();
+    desk.on('pageerror', (e) => errors.push(e.message));
+    await desk.setViewport({ width: 1280, height: 800 });
+    const a = await play(desk, 'desktop', 4, { mid: true });
+    const phone = await browser.newPage();
+    phone.on('pageerror', (e) => errors.push(e.message));
+    await phone.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+    const b = await play(phone, 'phone', 2, {});
+    if (errors.length) throw new Error('page errors: ' + errors.join(' | '));
+    console.log(`ui ok: desktop threw ${a}, phone threw ${b}. Shots in ${OUT}`);
+  } catch (e) {
+    console.error(e);
+    process.exitCode = 1;
+  } finally {
+    if (browser) await browser.close();
+    srv.kill();
+  }
+})();

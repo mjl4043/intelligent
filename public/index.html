@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0d3b2e">
+  <title>Intelligent</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <!-- Lobby -->
+  <section id="lobby" class="screen">
+    <div class="brand">
+      <div class="logo"><span class="s">♠</span><span class="h">♥</span><span class="d">♦</span><span class="c">♣</span></div>
+      <h1>Intelligent</h1>
+      <p class="tag">Score less. Think more. 3 to 8 players.</p>
+    </div>
+
+    <div id="entry" class="panel">
+      <label>Your name <input id="name" maxlength="14" autocomplete="nickname" placeholder="Your name"></label>
+      <button id="btnCreate" class="primary">Create a room</button>
+      <div class="or">or join one</div>
+      <div class="row">
+        <input id="code" maxlength="5" placeholder="CODE" autocapitalize="characters">
+        <button id="btnJoin">Join</button>
+      </div>
+    </div>
+
+    <div id="room" class="panel hidden">
+      <div class="roomhead">
+        <div>Room <b id="roomCode"></b></div>
+        <button id="btnCopy" class="small">Copy link</button>
+      </div>
+      <ol id="players"></ol>
+      <div id="hostCtl">
+        <div class="row">
+          <button id="btnAddBot" class="small">+ Bot</button>
+          <button id="btnRemoveBot" class="small">− Bot</button>
+        </div>
+        <label class="toggle"><input type="checkbox" id="optLive"> Show live points</label>
+        <button id="btnStart" class="primary">Start game</button>
+        <p id="startHint" class="hint"></p>
+      </div>
+      <p id="guestWait" class="hint hidden">Waiting for the host to start.</p>
+      <p id="liveNote" class="hint"></p>
+    </div>
+
+    <details class="panel rules">
+      <summary>How to play</summary>
+      <ul>
+        <li><b>Points:</b> ♠A to ♠K are 1 to 13. The other aces are 1. The 10♦ is 6. That is 100 in all. Most points loses.</li>
+        <li><b>Deal:</b> some cards start open on the table. The rest are shared out.</li>
+        <li><b>Your turn:</b> throw one card. A = 1, J = 11, Q = 12, K = 13.</li>
+        <li><b>Pick:</b> if table cards add up to your card's number, you must pick them. Keep picking groups until none are left. You choose which groups.</li>
+        <li>Your card and the picked cards go to your pile. If nothing adds up, your card stays on the table.</li>
+        <li><b>End:</b> the last player to pick gets all cards left on the table.</li>
+        <li>The loser throws last in the next round.</li>
+      </ul>
+    </details>
+  </section>
+
+  <!-- Game -->
+  <section id="game" class="screen hidden">
+    <header id="top">
+      <div class="title">Intelligent</div>
+      <div id="roundInfo"></div>
+      <button id="btnBoard" class="small" aria-label="Scoreboard">🏆</button>
+    </header>
+    <div id="main">
+      <div id="playArea">
+        <div id="seats"></div>
+        <div id="felt">
+          <div id="pending"></div>
+          <div id="table"></div>
+          <div id="tableNote"></div>
+        </div>
+        <div id="prompt"><span id="promptText"></span><div id="timer"><i></i></div></div>
+        <div id="me"></div>
+        <div id="hand"></div>
+      </div>
+      <aside id="board">
+        <div class="boardHead"><h2>Scoreboard</h2><button id="btnBoardClose" class="small" aria-label="Close">✕</button></div>
+        <table><thead><tr><th>Player</th><th title="Rounds lost">Lost</th><th title="Points last round">Last</th></tr></thead><tbody id="scoreBody"></tbody></table>
+        <h3>Rounds</h3>
+        <ol id="historyList" reversed></ol>
+      </aside>
+    </div>
+    <div id="over" class="modal hidden">
+      <div class="card-modal">
+        <h2 id="overTitle"></h2>
+        <ol id="overList"></ol>
+        <p id="overNext" class="hint"></p>
+        <button id="btnNext" class="primary">Next round</button>
+      </div>
+    </div>
+  </section>
+
+  <div id="toast"></div>
+  <script src="/sfx.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

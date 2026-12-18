@@ -1,0 +1,16 @@
+# Render Blueprint: one free Node web service.
+# HOST=0.0.0.0 lets Render's proxy reach the app inside its container.
+# Render's proxy is the public boundary (https only). Locally the server stays on 127.0.0.1.
+services:
+  - type: web
+    name: intelligent
+    runtime: node
+    plan: free
+    buildCommand: npm install --omit=dev
+    startCommand: node server.js
+    healthCheckPath: /config.json
+    envVars:
+      - key: HOST
+        value: 0.0.0.0
+      - key: NODE_VERSION
+        value: "20"
