@@ -84,6 +84,7 @@ function createRound(n, starter, rnd) {
     pending: null, // { seat, card, v, taken: [] } while a player is picking
     lastTaker: -1,
     result: null,
+    log: [],
   };
 }
 
@@ -97,6 +98,8 @@ function doThrow(r, seat, card) {
   const i = h.indexOf(card);
   check(i >= 0, 'Not your card');
   h.splice(i, 1);
+  // Public record of every throw: what the table looked like when it was made.
+  r.log.push({ p: seat, card, table: r.table.slice(), lastTaker: r.lastTaker, left: r.hands.reduce((s, x) => s + x.length, 0) });
   const v = rank(card);
   if (!hasCombo(r.table, v)) {
     r.table.push(card);
@@ -166,5 +169,21 @@ function applyResult(m, r) {
 module.exports = {
   SUITS, NAMES, MIN_PLAYERS, MAX_PLAYERS,
   rank, suit, label, points, sumPoints, openCount, shuffle, handSort,
-  findCombo, hasCombo, createMatch, createRound, doThrow, doTake, applyResult,
+  findCombo, hasCombo, createMatch, createRound, doThrow, doTake, applyResult, viewFor,
 };
+
+// What one seat is allowed to know: its own hand plus everything that happened in the open.
+// Piles are face down on screen, but every pick happened in front of everyone, so a
+// player with perfect memory knows them. Other hands are only counts.
+function viewFor(r, seat) {
+  return {
+    n: r.n, me: seat, turn: r.turn, phase: r.phase,
+    hand: r.hands[seat].slice(),
+    handCount: r.hands.map((h) => h.length),
+    table: r.table.slice(),
+    piles: r.piles.map((p) => p.slice()),
+    lastTaker: r.lastTaker,
+    pending: r.pending ? { ...r.pending, taken: r.pending.taken.slice() } : null,
+    log: r.log,
+  };
+}

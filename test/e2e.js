@@ -9,7 +9,7 @@ const G = require('../game');
 const B = require('../bot');
 
 const port = 3217;
-const srv = spawn('node', [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, PORT: String(port), SPEED: '0.02' }, stdio: 'ignore' });
+const srv = spawn('node', [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, PORT: String(port), SPEED: '0.02', GENIUS_MS: '30' }, stdio: 'ignore' });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const origin = `http://127.0.0.1:${port}`;
 
@@ -55,6 +55,8 @@ function act(c) {
     host.send({ type: 'options', livePoints: true });
     await sleep(100);
     assert.strictEqual(guest.last('lobby').opts.livePoints, true, 'guests see the setup live');
+    assert.strictEqual(guest.last('lobby').opts.botLevel, 'genius', 'bots are Genius by default');
+    assert(!JSON.stringify(guest.msgs).includes('"log"'), 'the throw log is not sent to browsers');
     host.send({ type: 'start' });
     await sleep(200);
     const st = host.last('start').state;

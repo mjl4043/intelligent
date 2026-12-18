@@ -48,6 +48,7 @@ h1 { margin: 4px 0 0; font-size: 46px; letter-spacing: 1px; background: linear-g
 #hostCtl { display: flex; flex-direction: column; gap: 10px; }
 .toggle { flex-direction: row !important; align-items: center; gap: 8px !important; color: var(--ink) !important; font-size: 15px !important; }
 .toggle input { width: auto; }
+select { font: inherit; color: var(--ink); background: #0006; border: 1px solid #ffffff30; border-radius: 10px; padding: 8px 10px; flex: 1; min-width: 0; }
 .rules summary { cursor: pointer; font-weight: 600; }
 .rules ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; color: #d9e6df; font-size: 14px; line-height: 1.4; }
 

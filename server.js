@@ -6,6 +6,8 @@ const crypto = require('crypto');
 const { WebSocketServer } = require('ws');
 const G = require('./game');
 const B = require('./bot');
+const X = require('./genius');
+const GENIUS_MS = parseInt(process.env.GENIUS_MS || '250', 10); // think time per Genius move
 
 const rnd = () => crypto.randomInt(1e9) / 1e9;
 
@@ -160,10 +162,18 @@ function schedule(room, afterMs) {
   }, wait * SPEED);
 }
 
+// Bots play at the room's level. An away human gets the plain Smart play, so a bot
+// never plays better for them than they would.
 function autoStep(room) {
   const r = room.round;
-  if (r.phase === 'throw') pushUpdate(room, G.doThrow(r, r.turn, B.chooseThrow(r, r.turn, rnd)));
-  else if (r.phase === 'take') pushUpdate(room, G.doTake(r, r.turn, B.chooseTake(r)));
+  const genius = room.players[r.turn].bot && room.opts.botLevel === 'genius';
+  if (r.phase === 'throw') {
+    const card = genius ? X.chooseThrow(G.viewFor(r, r.turn), rnd, GENIUS_MS) : B.chooseThrow(r, r.turn, rnd);
+    pushUpdate(room, G.doThrow(r, r.turn, card));
+  } else if (r.phase === 'take') {
+    const cards = genius ? X.chooseTake(G.viewFor(r, r.turn), rnd, GENIUS_MS) : B.chooseTake(r);
+    pushUpdate(room, G.doTake(r, r.turn, cards));
+  }
 }
 
 function startRound(room, starter) {
@@ -209,7 +219,7 @@ wss.on('connection', (ws) => {
       case 'create': {
         if (room) return;
         if (rooms.size >= MAX_ROOMS) return send(ws, { type: 'error', text: 'Server is full. Try later.' });
-        const r = { code: newCode(), status: 'lobby', players: [], opts: { livePoints: false }, match: null, round: null, timer: null, stamp: 0, next: 0, deadline: null };
+        const r = { code: newCode(), status: 'lobby', players: [], opts: { livePoints: false, botLevel: 'genius' }, match: null, round: null, timer: null, stamp: 0, next: 0, deadline: null };
         r.players.push({ name: cleanName(m.name), token: newToken(), ws: null, bot: false });
         rooms.set(r.code, r);
         attach(r, 0);
@@ -256,6 +266,7 @@ wss.on('connection', (ws) => {
       case 'options': {
         if (!room || !isHost || room.status !== 'lobby') return;
         if (typeof m.livePoints === 'boolean') room.opts.livePoints = m.livePoints;
+        if (m.botLevel === 'smart' || m.botLevel === 'genius') room.opts.botLevel = m.botLevel;
         lobbyUpdate(room);
         break;
       }

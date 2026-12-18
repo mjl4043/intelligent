@@ -43,6 +43,7 @@ npm run test:ui    # headless Chrome: a full round on desktop and phone, screens
 | File | Job |
 |---|---|
 | `game.js` | Pure rules: deal, throw, pick, sweep, scoring, next starter |
-| `bot.js` | Bots: pick the groups with the fewest points, and choose throws by risk |
+| `bot.js` | Smart bot: picks the groups with the fewest points, and chooses throws by risk |
+| `genius.js` | Genius bot (default): remembers every card, reads other players from their throws, and plays each move out in many guessed worlds |
 | `server.js` | Rooms, private hands, turn timer, bots for offline seats, rejoin |
 | `public/` | Browser client: lobby, table, hand, scoreboard |

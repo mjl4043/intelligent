@@ -112,11 +112,13 @@
     $('hostCtl').classList.toggle('hidden', !host);
     $('guestWait').classList.toggle('hidden', host);
     $('optLive').checked = !!lobby.opts.livePoints;
+    $('optLevel').value = lobby.opts.botLevel || 'genius';
     const n = lobby.players.length;
     $('btnStart').disabled = n < 3;
     $('btnAddBot').disabled = n >= 8;
     $('startHint').textContent = n < 3 ? `Need ${3 - n} more. Add bots or share the link.` : `${n} players. Each gets ${(52 - openCount(n)) / n} cards. ${openCount(n)} start open.`;
-    $('liveNote').textContent = lobby.opts.livePoints ? 'Live points are on: everyone sees pile points during play.' : 'Piles stay hidden until the round ends. Remember what was picked.';
+    $('liveNote').textContent = (lobby.opts.livePoints ? 'Live points are on: everyone sees pile points during play.' : 'Piles stay hidden until the round ends. Remember what was picked.')
+      + (lobby.opts.botLevel === 'smart' ? ' Bots are Smart.' : ' Bots are Genius.');
   }
   function openCount(n) { let r = 52 % n; if (r < 3) r += n; return r; }
 
@@ -545,6 +547,7 @@
   $('btnAddBot').onclick = () => sendMsg({ type: 'addBot' });
   $('btnRemoveBot').onclick = () => sendMsg({ type: 'removeBot' });
   $('optLive').onchange = (e) => sendMsg({ type: 'options', livePoints: e.target.checked });
+  $('optLevel').onchange = (e) => sendMsg({ type: 'options', botLevel: e.target.value });
   $('btnStart').onclick = () => { SFX.unlock(); sendMsg({ type: 'start' }); };
   $('btnNext').onclick = () => sendMsg({ type: 'next' });
   $('btnCopy').onclick = () => {
