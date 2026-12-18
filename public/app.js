@@ -126,13 +126,78 @@
   const myTurn = () => state && state.status === 'playing' && state.turn === seat;
 
   function renderSeats() {
+    // Everyone sits round the table at equal angles. You are at the bottom, and play
+    // goes round clockwise from you, in seat order.
     const box = $('seats');
     box.textContent = '';
     const n = players.length;
-    for (let k = 1; k < n; k++) box.append(seatEl((seat + k) % n));
-    const me = $('me');
-    me.textContent = '';
-    if (seat >= 0) me.append(seatEl(seat, true));
+    const me = Math.max(0, seat);
+    for (let k = 0; k < n; k++) {
+      const i = (me + k) % n;
+      const a = Math.PI / 2 + (k * 2 * Math.PI) / n;
+      const el = seatEl(i, i === seat);
+      el.style.left = `${50 + 44 * Math.cos(a)}%`;
+      el.style.top = `${50 + 44 * Math.sin(a)}%`;
+      box.append(el);
+      // Cards are held face down, fanned toward the table. Your own hand is below.
+      const rot = `${(a * 180) / Math.PI + 270}deg`;
+      const count = state.handCount ? state.handCount[i] : 0;
+      if (i !== seat && count) box.append(placed(holdEl(i, count), a, 31, rot));
+      // The pile of picked cards sits face down beside each player.
+      const pc = state.pileCount ? state.pileCount[i] : 0;
+      if (pc) box.append(placed(pileEl(i, pc), a + (i === seat ? 0.42 : 0.3), i === seat ? 31 : 32, rot));
+    }
+  }
+
+  function placed(el, a, r, rot) {
+    el.style.left = `${50 + r * Math.cos(a)}%`;
+    el.style.top = `${50 + r * Math.sin(a)}%`;
+    el.style.setProperty('--rot', rot);
+    return el;
+  }
+  function backEl() { const b = document.createElement('div'); b.className = 'back'; return b; }
+  function holdEl(i, count) {
+    const el = document.createElement('div');
+    el.className = 'hold';
+    el.dataset.hold = i;
+    el.title = `${players[i] ? players[i].name : ''}: ${count} cards`;
+    const spread = Math.min(12, 84 / Math.max(1, count));
+    for (let k = 0; k < count; k++) {
+      const b = backEl();
+      b.style.setProperty('--f', `${(k - (count - 1) / 2) * spread}deg`);
+      el.append(b);
+    }
+    if (state.turn === i && state.status === 'playing') el.classList.add('turn');
+    return el;
+  }
+  function pileEl(i, count) {
+    const el = document.createElement('div');
+    el.className = 'pile';
+    el.dataset.pile = i;
+    el.title = 'Picked cards, face down';
+    const layers = Math.min(7, 1 + Math.floor(count / 4));
+    for (let k = 0; k < layers; k++) {
+      const b = backEl();
+      b.style.setProperty('--o', `${k * 1.6}px`);
+      el.append(b);
+    }
+    return el;
+  }
+
+  // Size table cards so they all fit inside the round felt.
+  function fitTable() {
+    const felt = $('felt');
+    const n = (state.table || []).length + (state.pending ? 2 : 0);
+    const side = felt.clientWidth * 0.56; // leave the rim free for held cards and piles
+    let cw = 64;
+    for (; cw > 22; cw -= 2) {
+      const g = cw * 0.14;
+      const cols = Math.max(1, Math.floor((side + g) / (cw + g)));
+      const rows = Math.ceil(Math.max(1, n) / cols) + (state.pending ? 1 : 0);
+      if (rows * (cw * 1.4 + g) + (state.pending ? 24 : 0) <= side) break;
+    }
+    $('ring').style.setProperty('--cw', `${cw}px`);
+    $('table').style.maxWidth = `${side}px`;
   }
 
   function seatEl(i, mine) {
@@ -153,11 +218,7 @@
     nm.textContent = mine ? `${p.name} (you)` : p.name;
     const st = document.createElement('div');
     st.className = 'st';
-    const parts = [];
-    if (state.handCount) parts.push(`${state.handCount[i]} in hand`);
-    if (state.pileCount) parts.push(`pile ${state.pileCount[i]}`);
-    if (state.pilePoints) parts.push(`${state.pilePoints[i]} pts`);
-    st.textContent = parts.join(' · ');
+    st.textContent = state.pilePoints ? `${state.pilePoints[i]} pts` : '';
     info.append(nm, st);
     el.append(av, info);
     const lost = state.losses ? state.losses[i] : 0;
@@ -180,6 +241,7 @@
       t.append(el);
     });
     $('tableNote').textContent = state.table && state.table.length ? '' : 'Table is empty';
+    fitTable();
     const pend = $('pending');
     pend.textContent = '';
     if (state.pending) {
@@ -318,7 +380,11 @@
     document.querySelectorAll('#game [data-c]').forEach((el) => m.set(+el.dataset.c, el.getBoundingClientRect()));
     return m;
   }
-  const seatRect = (i) => { const el = document.querySelector(`#game [data-seat="${i}"]`); return el && el.getBoundingClientRect(); };
+  // Thrown cards leave from the player's held fan; picked cards land on their pile.
+  const seatRect = (i, kind) => {
+    const el = (kind && document.querySelector(`#game [data-${kind}="${i}"]`)) || document.querySelector(`#game [data-seat="${i}"]`);
+    return el && el.getBoundingClientRect();
+  };
 
   function flip(el, from, to, fromSeat) {
     const s = fromSeat ? 0.35 : from.width / to.width;
@@ -361,13 +427,13 @@
       const c = +el.dataset.c;
       let from = before.get(c);
       let fromSeat = false;
-      if (!from && thrower.has(c)) { from = seatRect(thrower.get(c)); fromSeat = true; }
+      if (!from && thrower.has(c)) { from = seatRect(thrower.get(c), 'hold'); fromSeat = true; }
       if (from) flip(el, from, el.getBoundingClientRect(), fromSeat);
     });
     let k = 0;
     before.forEach((r, c) => {
       if (document.querySelector(`#game [data-c="${c}"]`) || !owner.has(c)) return;
-      flyAway(c, r, seatRect(owner.get(c)), 40 * k++);
+      flyAway(c, r, seatRect(owner.get(c), 'pile'), 40 * k++);
     });
   }
 
@@ -416,6 +482,8 @@
   }
 
   /* ----------------------------- timer ------------------------------ */
+  window.addEventListener('resize', () => { if (state && state.table) fitTable(); });
+
   setInterval(() => {
     const bar = $('timer');
     if (!deadlineAt || !state || state.status !== 'playing') { bar.classList.remove('on'); return; }
