@@ -108,7 +108,17 @@ async function play(page, label, bots, shots) {
   await page.waitForSelector('#over:not(.hidden)', { timeout: 20000 });
   await sleep(400);
   await page.screenshot({ path: path.join(OUT, `${label}-over.png`) });
-  await page.click('#btnNext');
+  if (label === 'desktop') {
+    // Close the results by clicking outside: the Ready bar must stay, and work.
+    await page.mouse.click(8, 400);
+    await page.waitForSelector('#over.hidden');
+    await page.waitForSelector('#readyBar:not(.hidden)');
+    await page.screenshot({ path: path.join(OUT, `${label}-readybar.png`) });
+    await page.click('#btnReadyBar');
+  } else {
+    await page.click('#btnNext');
+  }
+  await page.waitForSelector('#readyBar.hidden', { timeout: 10000 });
   await sleep(1200);
   if (label === 'phone') {
     await page.click('#btnBoard');

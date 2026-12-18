@@ -106,8 +106,15 @@
         <h2 id="overTitle"></h2>
         <ol id="overList"></ol>
         <p id="overNext" class="hint"></p>
-        <button id="btnNext" class="primary">Next round</button>
+        <div id="readyList"></div>
+        <button id="btnNext" class="primary">I'm ready</button>
       </div>
+    </div>
+    <!-- Shown when the results box is closed between rounds, so you can still get ready. -->
+    <div id="readyBar" class="hidden">
+      <span id="readyText"></span>
+      <button id="btnResults" class="small">Results</button>
+      <button id="btnReadyBar" class="primary small">I'm ready</button>
     </div>
   </section>
 

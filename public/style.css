@@ -206,6 +206,14 @@ select { font: inherit; color: var(--ink); background: #0006; border: 1px solid 
 #overList .ocards span.r { color: var(--red); }
 #overList b { font-size: 18px; min-width: 32px; text-align: right; }
 
+#readyList { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.rchip { font-size: 13px; padding: 3px 10px; border-radius: 12px; background: #0004; border: 1px solid #ffffff22; }
+.rchip.ok { background: #2e9e4a55; border-color: #7ee08a; color: #c8f7cd; }
+.rchip.wait { color: var(--gold-soft); border-color: #e6b84f66; }
+.rchip.away { opacity: .55; }
+#readyBar { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 35; display: flex; align-items: center; gap: 10px;
+  padding: 8px 10px 8px 16px; border-radius: 16px; background: #0b2c21f2; border: 1px solid #e6b84f88; box-shadow: 0 10px 30px #000a; max-width: 94vw; }
+#readyText { font-size: 14px; color: var(--gold-soft); }
 #toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 30px); opacity: 0; z-index: 60; background: #000d; border: 1px solid #ffffff26; padding: 10px 16px; border-radius: 12px; max-width: 90vw; text-align: center; pointer-events: none; transition: opacity .25s, transform .25s; }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
 

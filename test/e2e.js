@@ -108,8 +108,15 @@ function act(c) {
           Object.assign(guest, g2);
         }
         if (rounds < 3) {
-          host.send({ type: 'next' });
+          // Everyone here must be ready. The host alone is not enough.
+          host.send({ type: 'ready' });
           await sleep(200);
+          assert.strictEqual(host.state.status, 'between', 'one ready player does not start the round');
+          assert.deepStrictEqual(host.last('ready').waiting, [1], 'waiting for the guest');
+          guest.send({ type: 'ready', on: false }); // not ready yet: no change
+          guest.send({ type: 'ready' });
+          await sleep(200);
+          assert.strictEqual(host.state.status, 'playing', 'all ready: the round starts');
           // The loser throws last: the next round starts with the player after them.
           const n = 4;
           const order = (i) => (i - prevStarter.starter + n) % n;

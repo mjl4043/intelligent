@@ -110,6 +110,7 @@ function publicState(room) {
   });
   if (room.opts.livePoints || r.phase === 'over') s.pilePoints = r.piles.map(G.sumPoints);
   if (r.phase === 'over') s.piles = r.piles;
+  if (room.status === 'between') { s.ready = [...room.ready]; s.waiting = waitingFor(room); }
   return s;
 }
 function sendPrivate(room, i) {
@@ -137,11 +138,7 @@ function pushUpdate(room, events) {
     room.status = 'between';
     clearTimeout(room.timer);
     room.deadline = null;
-    // Host away? Start the next round by itself so the others are not stuck.
-    if (!room.players[0].ws) {
-      const stamp = ++room.stamp;
-      room.timer = setTimeout(() => { if (room.stamp === stamp && room.status === 'between') startRound(room, room.next); }, 12000 * SPEED);
-    }
+    room.ready = new Set(); // each player marks ready; bots are always ready
   }
   if (room.status === 'playing') schedule(room, delayFor(events));
   broadcast(room, { type: 'update', events, state: publicState(room) });
@@ -177,7 +174,18 @@ function autoStep(room) {
   }
 }
 
+// Between rounds: who still has to say ready. Bots and players who are away don't hold
+// up the others; an away player joins the new round where they left off.
+const waitingFor = (room) => room.players.map((p, i) => i).filter((i) => !room.players[i].bot && room.players[i].ws && !room.ready.has(i));
+function maybeNextRound(room) {
+  if (room.status !== 'between') return;
+  if (!room.players.some((p) => !p.bot && p.ws)) return; // nobody here: wait for someone
+  if (waitingFor(room).length === 0) startRound(room, room.next);
+  else broadcast(room, { type: 'ready', ready: [...room.ready], waiting: waitingFor(room) });
+}
+
 function startRound(room, starter) {
+  room.ready = new Set();
   room.round = G.createRound(room.players.length, starter, rnd);
   room.status = 'playing';
   schedule(room, 1800);
@@ -206,6 +214,7 @@ wss.on('connection', (ws) => {
       sendPrivate(r, i);
     }
     lobbyUpdate(r);
+    if (r.status === 'between') broadcast(r, { type: 'ready', ready: [...r.ready], waiting: waitingFor(r) }); // now we wait for them too
     // An online player is back: give them their full turn time again.
     if (r.status === 'playing' && r.round.turn === i) schedule(r, 0);
   };
@@ -223,7 +232,7 @@ wss.on('connection', (ws) => {
       case 'create': {
         if (room) return;
         if (rooms.size >= MAX_ROOMS) return send(ws, { type: 'error', text: 'Server is full. Try later.' });
-        const r = { code: newCode(), status: 'lobby', players: [], opts: { livePoints: false, botLevel: 'genius' }, voice: {}, match: null, round: null, timer: null, stamp: 0, next: 0, deadline: null };
+        const r = { code: newCode(), status: 'lobby', players: [], opts: { livePoints: false, botLevel: 'genius' }, voice: {}, ready: new Set(), match: null, round: null, timer: null, stamp: 0, next: 0, deadline: null };
         r.players.push({ name: cleanName(m.name), token: newToken(), ws: null, bot: false });
         rooms.set(r.code, r);
         attach(r, 0);
@@ -280,9 +289,11 @@ wss.on('connection', (ws) => {
         startRound(room, crypto.randomInt(room.players.length));
         break;
       }
-      case 'next': {
-        if (!room || !isHost || room.status !== 'between') return;
-        startRound(room, room.next);
+      case 'ready': {
+        // Mark yourself ready (or not) for the next round.
+        if (!room || seat < 0 || room.status !== 'between') return;
+        if (m.on === false) room.ready.delete(seat); else room.ready.add(seat);
+        maybeNextRound(room);
         break;
       }
       case 'throw': {
@@ -354,6 +365,7 @@ wss.on('connection', (ws) => {
     } else {
       lobbyUpdate(room);
       if (room.status === 'playing' && room.round.turn === seat) schedule(room, 800); // a bot plays for them
+      if (room.status === 'between') { room.ready.delete(seat); maybeNextRound(room); } // don't wait for someone who left
     }
     if (room.players.every((p) => p.bot || !p.ws)) {
       const r = room;

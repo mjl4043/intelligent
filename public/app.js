@@ -566,13 +566,47 @@
       ol.append(li);
     });
     const nx = nextStarter(state);
-    $('overNext').textContent = `Next round: ${nameOf(nx.start)} starts, and ${nx.loser === seat ? 'you throw' : nameOf(nx.loser) + ' throws'} last.` + (seat === 0 ? '' : ' Waiting for the host.');
-    $('btnNext').classList.toggle('hidden', seat !== 0);
-    m.classList.remove('hidden');
+    $('overNext').textContent = `Next round: ${nameOf(nx.start)} starts, and ${nx.loser === seat ? 'you throw' : nameOf(nx.loser) + ' throws'} last.`;
+    if (!resultsClosed) m.classList.remove('hidden');
+    renderReady();
   }
+
+  // Between rounds every player marks ready. The round starts when all who are here are ready.
+  let resultsClosed = false;
+  function renderReady() {
+    const between = state && state.status === 'between';
+    const ready = new Set(between ? state.ready || [] : []);
+    const waiting = between ? state.waiting || [] : [];
+    const mine = ready.has(seat);
+    const box = $('readyList');
+    box.textContent = '';
+    if (between) {
+      players.forEach((p, i) => {
+        const chip = document.createElement('span');
+        const away = !p.bot && lobby && lobby.players[i] && !lobby.players[i].online;
+        const ok = p.bot || ready.has(i);
+        chip.className = `rchip ${ok ? 'ok' : away ? 'away' : 'wait'}`;
+        chip.textContent = `${ok ? '✓' : away ? '–' : '…'} ${i === seat ? 'You' : p.name}`;
+        chip.title = ok ? 'Ready' : away ? 'Away: will not hold up the round' : 'Not ready yet';
+        box.append(chip);
+      });
+    }
+    const left = waiting.filter((i) => i !== seat).map(nameOf);
+    const text = mine
+      ? (left.length ? `Waiting for ${left.join(', ')}…` : 'Starting…')
+      : 'Round over. Get ready for the next one.';
+    for (const id of ['btnNext', 'btnReadyBar']) {
+      $(id).textContent = mine ? 'Not ready' : "I'm ready";
+      $(id).classList.toggle('primary', !mine);
+    }
+    $('readyText').textContent = text;
+    $('readyBar').classList.toggle('hidden', !(between && resultsClosed));
+  }
+  const toggleReady = () => sendMsg({ type: 'ready', on: !(state && (state.ready || []).includes(seat)) });
 
   function render() {
     if (!state) return;
+    renderReady();
     renderSeats();
     renderTable();
     renderHand();
@@ -733,7 +767,9 @@
         applyState(m.state);
         hand = [];
         clearTimeout(overTimer);
+        resultsClosed = false;
         $('over').classList.add('hidden');
+        $('readyBar').classList.add('hidden');
         showScreen('game');
         render();
         renderOver();
@@ -761,6 +797,7 @@
           if (e.k === 'sweep') { SFX.sweep(); toast(`${nameOf(e.p)} picked last and gets the ${e.cards.length} cards left.`, 2600); }
           if (e.k === 'over') {
             clearTimeout(overTimer);
+            resultsClosed = false;
             overTimer = setTimeout(() => { e.losers.includes(seat) ? SFX.lose() : SFX.safe(); renderOver(); }, 1400);
           }
         });
@@ -768,6 +805,10 @@
         if (myTurn() && state.phase === 'throw' && key !== lastTurnKey) SFX.turn();
         lastTurnKey = key;
         maybeAutoPick();
+        break;
+      }
+      case 'ready': {
+        if (state && state.status === 'between') { state.ready = m.ready; state.waiting = m.waiting; renderReady(); }
         break;
       }
       case 'voice': voice.onRoster(m.voice); break;
@@ -829,7 +870,9 @@
   $('optLive').onchange = (e) => sendMsg({ type: 'options', livePoints: e.target.checked });
   $('optLevel').onchange = (e) => sendMsg({ type: 'options', botLevel: e.target.value });
   $('btnStart').onclick = () => { SFX.unlock(); sendMsg({ type: 'start' }); };
-  $('btnNext').onclick = () => sendMsg({ type: 'next' });
+  $('btnNext').onclick = toggleReady;
+  $('btnReadyBar').onclick = toggleReady;
+  $('btnResults').onclick = () => { resultsClosed = false; renderOver(); };
   $('btnCopy').onclick = () => {
     const url = `${location.origin}/?room=${code}`;
     (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => toast('Link copied.'), () => toast(url, 5000));
@@ -842,7 +885,13 @@
   renderVoice();
   $('btnBoard').onclick = () => $('board').classList.toggle('open');
   $('btnBoardClose').onclick = () => $('board').classList.remove('open');
-  $('over').addEventListener('click', (e) => { if (e.target.id === 'over') $('over').classList.add('hidden'); });
+  // Closing the results box keeps the Ready button on screen in a bar.
+  $('over').addEventListener('click', (e) => {
+    if (e.target.id !== 'over') return;
+    resultsClosed = true;
+    $('over').classList.add('hidden');
+    renderReady();
+  });
 
   /* ------------------------------ start ----------------------------- */
   $('name').value = localStorage.getItem('int-name') || '';
