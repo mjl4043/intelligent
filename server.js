@@ -123,7 +123,7 @@ function sendPrivates(room) { room.players.forEach((pl, i) => { if (!pl.bot) sen
 function delayFor(events) {
   let t = 0;
   for (const e of events) {
-    if (e.k === 'throw') t += 700;
+    if (e.k === 'throw') t += 2300; // everyone sees the played card big for ~1.5 s (client spotlight)
     else if (e.k === 'take') t += 650;
     else if (e.k === 'pile') t += 500;
     else if (e.k === 'sweep') t += 1400;

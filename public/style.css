@@ -175,6 +175,13 @@ select { font: inherit; color: var(--ink); background: #0006; border: 1px solid 
 .card.pick { box-shadow: 0 0 0 3px #59d1ff, 0 0 18px #59d1ffaa; transform: translateY(-6px); }
 .card.thrown { box-shadow: 0 0 0 3px var(--gold), 0 0 22px #e6b84fa0; }
 .card.taken { --w: calc(var(--cw) * .8); width: calc(var(--cw) * .8); opacity: .95; }
+.card.spot { position: fixed; z-index: 45; margin: 0; pointer-events: none; aspect-ratio: 5 / 7;
+  box-shadow: 0 0 0 3px var(--gold), 0 0 40px #e6b84fb0, 0 24px 40px #000c; }
+.spotTag { position: fixed; z-index: 46; transform: translate(-50%, -100%); pointer-events: none; white-space: nowrap;
+  font-weight: 800; font-size: 15px; color: #3a2706; background: linear-gradient(180deg, var(--gold-soft), var(--gold));
+  padding: 4px 12px; border-radius: 12px; box-shadow: 0 6px 16px #0009; animation: tagIn .3s ease-out; transition: opacity .3s; }
+.spotTag.out { opacity: 0; }
+@keyframes tagIn { from { opacity: 0; transform: translate(-50%, -70%); } }
 .card.fly { position: fixed; z-index: 50; margin: 0; pointer-events: none; transition: transform .6s cubic-bezier(.4,0,.2,1), opacity .6s; }
 
 /* ---------------------------- scoreboard --------------------------- */

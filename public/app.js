@@ -658,6 +658,54 @@
     setTimeout(() => el.remove(), 700 + delay);
   }
 
+  // Every thrown card is shown big in the middle for everyone, then it goes to its spot.
+  const SPOT_IN = 380, SPOT_HOLD = 1500, SPOT_OUT = 460;
+  let spot = null; // { el, tag, target, timers }
+  function endSpot() {
+    if (!spot) return;
+    spot.timers.forEach(clearTimeout);
+    spot.el.remove();
+    spot.tag.remove();
+    if (spot.target && spot.target.isConnected) spot.target.style.visibility = '';
+    spot = null;
+  }
+  function spotlight(c, p, from) {
+    endSpot();
+    const target = document.querySelector(`#table [data-c="${c}"], #pending [data-c="${c}"]`);
+    if (target) target.style.visibility = 'hidden';
+    const felt = $('felt').getBoundingClientRect();
+    const w = Math.min(150, felt.width * 0.26);
+    const h = w * 1.4;
+    const cx = felt.left + felt.width / 2, cy = felt.top + felt.height / 2;
+    const el = cardEl(c, 'spot');
+    el.style.cssText += `left:${cx - w / 2}px;top:${cy - h / 2}px;width:${w}px;--w:${w}px;`;
+    const tag = document.createElement('div');
+    tag.className = 'spotTag';
+    tag.textContent = `${p === seat ? 'You' : nameOf(p)} played ${label(c)}`;
+    tag.style.left = `${cx}px`;
+    tag.style.top = `${cy - h / 2 - 14}px`;
+    document.body.append(el, tag);
+    // Fly in from the player's hand.
+    if (from) {
+      const dx = from.left + from.width / 2 - cx, dy = from.top + from.height / 2 - cy;
+      el.style.transform = `translate(${dx}px, ${dy}px) scale(${Math.max(0.2, from.width / w)})`;
+    } else el.style.transform = 'scale(0.4)';
+    el.getBoundingClientRect();
+    el.style.transition = `transform ${SPOT_IN}ms cubic-bezier(.2,.9,.3,1.2)`;
+    el.style.transform = 'rotate(-3deg)';
+    spot = { el, tag, target, timers: [] };
+    const s = spot;
+    // Then fly to where it lands on the table (or the pick area).
+    s.timers.push(setTimeout(() => {
+      tag.classList.add('out');
+      const t = s.target && s.target.isConnected ? s.target.getBoundingClientRect() : null;
+      if (!t) { el.style.transition = 'opacity .3s'; el.style.opacity = '0'; return; }
+      el.style.transition = `transform ${SPOT_OUT}ms cubic-bezier(.4,0,.2,1)`;
+      el.style.transform = `translate(${t.left + t.width / 2 - cx}px, ${t.top + t.height / 2 - cy}px) scale(${t.width / w})`;
+    }, SPOT_IN + SPOT_HOLD));
+    s.timers.push(setTimeout(() => { if (spot === s) endSpot(); }, SPOT_IN + SPOT_HOLD + SPOT_OUT + 20));
+  }
+
   function animate(before, events) {
     const owner = new Map();
     const thrower = new Map();
@@ -665,8 +713,14 @@
       if (e.k === 'pile' || e.k === 'sweep') e.cards.forEach((c) => owner.set(c, e.p));
       if (e.k === 'throw') thrower.set(e.card, e.p);
     });
+    // Thrown cards get the spotlight instead of a plain slide.
+    thrower.forEach((p, c) => {
+      if (!document.querySelector(`#game [data-c="${c}"]`)) return;
+      spotlight(c, p, before.get(c) || seatRect(p, 'hold'));
+    });
     document.querySelectorAll('#game [data-c]').forEach((el) => {
       const c = +el.dataset.c;
+      if (thrower.has(c)) return;
       let from = before.get(c);
       let fromSeat = false;
       if (!from && thrower.has(c)) { from = seatRect(thrower.get(c), 'hold'); fromSeat = true; }
@@ -720,7 +774,7 @@
     picks = only.slice();
     renderTable();
     $('promptText').textContent = `Only one way to make ${state.pending.v}: ${only.map(label).join(' + ')}. Taking it.`;
-    autoTimer = setTimeout(() => sendMsg({ type: 'take', cards: only }), 900);
+    autoTimer = setTimeout(() => sendMsg({ type: 'take', cards: only }), spot ? SPOT_IN + SPOT_HOLD + SPOT_OUT : 900); // let the played card be seen first
   }
 
   /* ----------------------------- timer ------------------------------ */

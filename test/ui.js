@@ -81,6 +81,16 @@ async function play(page, label, bots, shots) {
       await page.screenshot({ path: path.join(OUT, `${label}-overlap.png`) });
       throw new Error(`table cards overlap: ${bad}`);
     }
+    // A played card shows big in the middle, with who played it, for over a second.
+    if (!shots.spot) {
+      const tag = await page.$eval('.spotTag', (e) => e.textContent).catch(() => null);
+      if (tag && !/^You /.test(tag)) {
+        shots.spot = true;
+        await page.screenshot({ path: path.join(OUT, `${label}-spot.png`) });
+        await sleep(900);
+        if (!(await page.$('.card.spot'))) throw new Error(`played card vanished too fast: ${tag}`);
+      }
+    }
     if (!s.me) continue;
     const m = s.text.match(/add up to (\d+)/);
     if (m && !/Taking it/.test(s.text)) {
