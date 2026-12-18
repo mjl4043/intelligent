@@ -72,7 +72,14 @@ select { font: inherit; color: var(--ink); background: #0006; border: 1px solid 
 #felt::before { content: ""; position: absolute; inset: 0; border-radius: 50%; pointer-events: none; opacity: .15;
   background-image: repeating-radial-gradient(circle at 30% 40%, #fff1 0 1px, transparent 1px 3px); }
 #felt::after { content: ""; position: absolute; inset: 6%; border-radius: 50%; pointer-events: none; border: 1px solid #e6b84f26; }
-#table { position: relative; z-index: 1; display: flex; flex-wrap: wrap; justify-content: center; gap: calc(var(--cw) * 0.14); }
+/* Table cards are scattered: each sits on its own spot with its own tilt (set in app.js). */
+#table { position: absolute; inset: 0; z-index: 1; }
+#table .card { position: absolute; margin: 0; transform: translate(-50%, -50%) rotate(var(--r, 0rad)); }
+#table .card.tap:hover { transform: translate(-50%, -50%) rotate(var(--r, 0rad)) scale(1.06); }
+#table .card.pick { transform: translate(-50%, -50%) rotate(var(--r, 0rad)) scale(1.08); z-index: 2; }
+#pending { z-index: 2 !important; max-width: calc(var(--cw) * 2.8); }
+.prow { flex-wrap: wrap; justify-content: center; }
+.prow .card.taken { --w: calc(var(--cw) * .55); width: calc(var(--cw) * .55); }
 #tableNote { color: #ffffff59; font-style: italic; }
 #tableNote:empty { display: none; }
 #pending { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; }

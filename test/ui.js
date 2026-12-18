@@ -51,6 +51,36 @@ async function play(page, label, bots, shots) {
       over: !document.querySelector('#over').classList.contains('hidden'),
     }));
     if (s.over) break;
+    // No two table cards may overlap, and none may sit under the thrown card.
+    const probe = () => page.evaluate(() => {
+      const box = (el) => {
+        const cs = getComputedStyle(el);
+        const m = new DOMMatrix(cs.transform);
+        const p = el.offsetParent.getBoundingClientRect();
+        const w = el.offsetWidth, h = el.offsetHeight, l = el.offsetLeft, t = el.offsetTop;
+        return [[0, 0], [w, 0], [w, h], [0, h]].map(([x, y]) => {
+          const q = m.transformPoint(new DOMPoint(x - w / 2, y - h / 2));
+          return [p.left + l + w / 2 + q.x, p.top + t + h / 2 + q.y];
+        });
+      };
+      const hits = (A, B) => {
+        for (const P of [A, B]) for (let i = 0; i < 2; i++) {
+          const nx = P[i + 1][1] - P[i][1], ny = P[i][0] - P[i + 1][0];
+          const pa = A.map(([x, y]) => x * nx + y * ny), pb = B.map(([x, y]) => x * nx + y * ny);
+          if (Math.max(...pa) < Math.min(...pb) + 0.5 || Math.max(...pb) < Math.min(...pa) + 0.5) return false;
+        }
+        return true;
+      };
+      const cards = [...document.querySelectorAll('#table .card:not(.pick)')].map(box);
+      for (let i = 0; i < cards.length; i++) for (let j = i + 1; j < cards.length; j++) if (hits(cards[i], cards[j])) return `${i}-${j} of ${cards.length}`;
+      return null;
+    });
+    let bad = await probe();
+    if (bad) { await sleep(900); bad = await probe(); }
+    if (bad) {
+      await page.screenshot({ path: path.join(OUT, `${label}-overlap.png`) });
+      throw new Error(`table cards overlap: ${bad}`);
+    }
     if (!s.me) continue;
     const m = s.text.match(/add up to (\d+)/);
     if (m && !/Taking it/.test(s.text)) {

@@ -186,19 +186,67 @@
   }
 
   // Size table cards so they all fit inside the round felt.
-  function fitTable() {
-    const felt = $('felt');
-    const n = (state.table || []).length + (state.pending ? 2 : 0);
-    const side = felt.clientWidth * 0.56; // leave the rim free for held cards and piles
-    let cw = 64;
-    for (; cw > 22; cw -= 2) {
-      const g = cw * 0.14;
-      const cols = Math.max(1, Math.floor((side + g) / (cw + g)));
-      const rows = Math.ceil(Math.max(1, n) / cols) + (state.pending ? 1 : 0);
-      if (rows * (cw * 1.4 + g) + (state.pending ? 24 : 0) <= side) break;
+  /* ------------------- scattered table, no overlaps ------------------- */
+  // Each table card keeps a random spot and tilt. Units: the felt's width = 1, centre = 0,0.
+  // Cards only shrink in place when space runs out, so a spot never starts to overlap.
+  const S0 = 0.135; // starting card width
+  const SMIN = 0.06;
+  const RIM = 0.44; // keep cards inside this radius, clear of the fans and piles
+  const layout = new Map(); // card -> { x, y, r }
+  let scale = S0;
+  function resetLayout() { layout.clear(); scale = S0; }
+
+  // Corners of a card at (x, y), turned by r, grown by gap g.
+  function corners(p, w, h) {
+    const c = Math.cos(p.r), s = Math.sin(p.r);
+    return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [p.x + a * w * c - b * h * s, p.y + a * w * s + b * h * c]);
+  }
+  // Two turned boxes overlap unless some edge direction separates them.
+  function hits(A, B) {
+    for (const P of [A, B]) {
+      for (let i = 0; i < 2; i++) {
+        const nx = P[i + 1][1] - P[i][1], ny = P[i][0] - P[i + 1][0];
+        let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
+        for (const [x, y] of A) { const d = x * nx + y * ny; a0 = Math.min(a0, d); a1 = Math.max(a1, d); }
+        for (const [x, y] of B) { const d = x * nx + y * ny; b0 = Math.min(b0, d); b1 = Math.max(b1, d); }
+        if (a1 < b0 || b1 < a0) return false;
+      }
     }
-    $('ring').style.setProperty('--cw', `${cw}px`);
-    $('table').style.maxWidth = `${side}px`;
+    return true;
+  }
+  function fits(p, others) {
+    const w = scale / 2 + scale * 0.06, h = scale * 0.7 + scale * 0.06;
+    const me = corners(p, w, h);
+    if (me.some(([x, y]) => Math.hypot(x, y) > RIM)) return false;
+    // The middle stays free: the thrown card and the cards being picked show there.
+    if (hits(me, corners({ x: 0, y: 0, r: 0 }, scale * 1.45, scale * 1.05))) return false;
+    return others.every((q) => !hits(me, corners(q, w, h)));
+  }
+  function placeCard(c) {
+    const others = [...layout.values()];
+    for (;;) {
+      for (let t = 0; t < 500; t++) {
+        const a = Math.random() * Math.PI * 2;
+        const d = Math.sqrt(Math.random()) * RIM;
+        const p = { x: d * Math.cos(a), y: d * Math.sin(a), r: ((Math.random() - 0.5) * 80 * Math.PI) / 180 };
+        if (fits(p, others)) { layout.set(c, p); return; }
+      }
+      if (scale <= SMIN) break;
+      scale = Math.max(SMIN, scale * 0.92); // shrink everyone in place, then try again
+    }
+    layout.set(c, { x: (Math.random() - 0.5) * RIM, y: (Math.random() - 0.5) * RIM, r: 0 });
+  }
+
+  function fitTable() {
+    const D = $('felt').clientWidth;
+    $('ring').style.setProperty('--cw', `${Math.round(scale * D)}px`);
+    document.querySelectorAll('#table .card').forEach((el) => {
+      const p = layout.get(+el.dataset.c);
+      if (!p) return;
+      el.style.left = `${50 + p.x * 100}%`;
+      el.style.top = `${50 + p.y * 100}%`;
+      el.style.setProperty('--r', `${p.r}rad`);
+    });
   }
 
   function seatEl(i, mine) {
@@ -233,6 +281,9 @@
     const t = $('table');
     t.textContent = '';
     const picking = myTurn() && state.phase === 'take';
+    const on = new Set(state.table || []);
+    [...layout.keys()].forEach((c) => { if (!on.has(c)) layout.delete(c); });
+    (state.table || []).forEach((c) => { if (!layout.has(c)) placeCard(c); });
     (state.table || []).forEach((c) => {
       const el = cardEl(c, picks.includes(c) ? 'pick' : '');
       if (picking) {
@@ -258,7 +309,10 @@
     }
   }
 
+  let dragActive = false; // a redraw mid-drag would orphan the dragged card
+  let redrawLater = false;
   function renderHand() {
+    if (dragActive) { redrawLater = true; return; }
     const h = $('hand');
     h.textContent = '';
     const can = myTurn() && state.phase === 'throw';
@@ -325,6 +379,7 @@
       if (!dragging) {
         if (Math.hypot(dx, dy) < 8) return;
         dragging = true;
+        dragActive = true;
         el.classList.add('drag');
       }
       el.style.transform = `translate(${dx}px, ${dy}px) scale(1.08)`;
@@ -349,6 +404,7 @@
       window.removeEventListener('pointerup', up);
       window.removeEventListener('pointercancel', up);
       if (!dragging) return;
+      dragActive = false;
       noClick = true;
       setTimeout(() => { noClick = false; }, 0);
       el.classList.remove('drag', 'toss');
@@ -357,9 +413,11 @@
       if (dy < -70 && myTurn() && state.phase === 'throw') {
         lifted = -1;
         sendMsg({ type: 'throw', card: c });
+        if (redrawLater) { redrawLater = false; renderHand(); }
         return;
       }
       el.style.transform = '';
+      redrawLater = false;
       renderHand();
     };
     // Listen on the window: moving the card in the page would drop element-level tracking.
@@ -483,7 +541,9 @@
     const dy = from.top + from.height / 2 - (to.top + to.height / 2);
     if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
     el.style.transition = 'none';
-    el.style.transform = `translate(${dx}px, ${dy}px) scale(${s})`;
+    // Table cards sit centred on their spot and tilted; keep that under the slide.
+    const base = el.parentElement && el.parentElement.id === 'table' ? ' translate(-50%, -50%) rotate(var(--r))' : '';
+    el.style.transform = `translate(${dx}px, ${dy}px) scale(${s})${base}`;
     el.getBoundingClientRect();
     el.style.transition = 'transform 460ms cubic-bezier(.2,.8,.2,1)';
     el.style.transform = '';
@@ -610,6 +670,7 @@
         break;
       }
       case 'start': {
+        resetLayout();
         players = m.players;
         applyState(m.state);
         hand = [];
