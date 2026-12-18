@@ -49,10 +49,30 @@ function bestTakes(table, v) {
   return go(table.slice());
 }
 
+// Off by default: test/deny-bench.js shows blocking dump spots makes a bot lose MORE.
+const DENY = +(process.env.DENY || 0);
+
+// Point cards this seat has not seen: they must be in other hands.
+function unseenPointCards(r, seat) {
+  const seen = new Set([...r.hands[seat], ...r.table, ...r.piles.flat()]);
+  if (r.pending) { seen.add(r.pending.card); r.pending.taken.forEach((c) => seen.add(c)); }
+  const out = [];
+  for (let c = 0; c < 52; c++) if (points(c) && !seen.has(c)) out.push(c);
+  return out;
+}
+
+// Points of rival cards that `table` would force to pick (they can't be dumped on it).
+function denyValue(table, foes) {
+  let s = 0;
+  for (const x of foes) if (hasCombo(table, rank(x))) s += points(x);
+  return s;
+}
+
 // Pick the card to throw. Lower score is better.
-function chooseThrow(r, seat, rnd = Math.random) {
+function chooseThrow(r, seat, rnd = Math.random, deny = DENY) {
   const hand = r.hands[seat];
   const left = r.hands.reduce((s, h) => s + h.length, 0) - 1; // throws after this one
+  const foes = deny ? unseenPointCards(r, seat) : [];
   let best = null;
   for (const c of hand) {
     const v = rank(c);
@@ -78,16 +98,51 @@ function chooseThrow(r, seat, rnd = Math.random) {
     }
     // Getting rid of a point card without picking anything is good.
     const dump = take === 0 && !hasCombo(r.table, v) ? points(c) : 0;
-    const score = take + sweep + 0.35 * exposure - 0.45 * dump + rnd() * 0.05;
+    // Make life hard for others: point cards still out there (not seen by me) that the
+    // table I leave would force to pick, so they can't be dumped safely.
+    const denied = deny ? denyValue(after, foes) : 0;
+    const score = take + sweep + 0.35 * exposure - 0.45 * dump - deny * denied + rnd() * 0.05;
     if (!best || score < best.score) best = { score, card: c };
   }
   return best.card;
 }
 
-// While picking: the next combination from the cheapest plan.
-function chooseTake(r) {
-  const p = r.pending;
-  return bestTakes(r.table, p.v).seq[0];
+// Every different set of cards you could end up taking, and a first pick for each.
+function allPlans(table, v, cap = 14) {
+  const out = new Map();
+  const seen = new Set();
+  const add = (seq) => {
+    const taken = seq.flat();
+    const key = taken.slice().sort((a, b) => a - b).join(',');
+    if (!out.has(key)) out.set(key, { taken, first: seq[0], cost: sumPoints(taken) });
+  };
+  const cheap = bestTakes(table, v);
+  if (cheap.seq.length) add(cheap.seq);
+  (function go(t, seq) {
+    if (out.size >= cap) return;
+    const key = t.slice().sort((a, b) => a - b).join(',');
+    if (seen.has(key)) return;
+    seen.add(key);
+    const combos = allCombos(t, v, 30);
+    if (!combos.length) { if (seq.length) add(seq); return; }
+    for (const c of combos) go(t.filter((x) => !c.includes(x)), seq.concat([c]));
+  })(table, []);
+  return [...out.values()];
 }
 
-module.exports = { allCombos, bestTakes, chooseThrow, chooseTake };
+// While picking: fewest points, but also weigh the table left behind for the others.
+function chooseTake(r, deny = DENY) {
+  const p = r.pending;
+  const plans = allPlans(r.table, p.v);
+  if (plans.length === 1) return plans[0].first;
+  const foes = deny ? unseenPointCards(r, r.turn) : [];
+  let best = null;
+  for (const pl of plans) {
+    const after = r.table.filter((x) => !pl.taken.includes(x));
+    const score = pl.cost - deny * denyValue(after, foes);
+    if (!best || score < best.score) best = { score, first: pl.first };
+  }
+  return best.first;
+}
+
+module.exports = { allCombos, bestTakes, allPlans, chooseThrow, chooseTake, denyValue, unseenPointCards, DENY };

@@ -142,7 +142,8 @@
       // Cards are held face down, fanned toward the table. Your own hand is below.
       const rot = `${(a * 180) / Math.PI + 270}deg`;
       const count = state.handCount ? state.handCount[i] : 0;
-      if (i !== seat && count) box.append(placed(holdEl(i, count), a, 31, rot));
+      // Held cards face their owner: the grip is toward the table, the wide top toward the player.
+      if (i !== seat && count) box.append(placed(holdEl(i, count), a, 33.5, `${(a * 180) / Math.PI + 90}deg`));
       // The pile of picked cards sits face down beside each player.
       const pc = state.pileCount ? state.pileCount[i] : 0;
       if (pc) box.append(placed(pileEl(i, pc), a + (i === seat ? 0.42 : 0.3), i === seat ? 31 : 32, rot));
@@ -161,7 +162,7 @@
     el.className = 'hold';
     el.dataset.hold = i;
     el.title = `${players[i] ? players[i].name : ''}: ${count} cards`;
-    const spread = Math.min(12, 84 / Math.max(1, count));
+    const spread = Math.min(11, 70 / Math.max(1, count));
     for (let k = 0; k < count; k++) {
       const b = backEl();
       b.style.setProperty('--f', `${(k - (count - 1) / 2) * spread}deg`);
@@ -269,12 +270,102 @@
     const half = Math.max(1, (n - 1) / 2);
     h.style.setProperty('--drop', `${Math.min(0.6, 14 / (half * half))}px`);
     h.style.setProperty('--tilt', `${Math.min(1.2, 9 / half)}deg`);
-    hand.forEach((c, k) => {
+    syncOrder();
+    order.forEach((c, k) => {
       const el = cardEl(c, c === lifted ? 'lift' : '');
       el.style.setProperty('--k', k - (n - 1) / 2);
-      el.onclick = () => tapHand(c);
+      el.onclick = () => { if (!noClick) tapHand(c); };
+      el.onpointerdown = (e) => startDrag(e, c, el);
       h.append(el);
     });
+    $('btnSort').classList.toggle('hidden', !hand.length);
+  }
+
+  /* --------------------- arranging your own hand --------------------- */
+  // Your order is yours alone: it lives in this browser and is never sent anywhere.
+  let order = [];
+  let noClick = false;
+  let sortMode = 0;
+  const SORTS = [
+    ['by suit', (a, b) => suit(a) - suit(b) || rank(a) - rank(b)],
+    ['by number', (a, b) => rank(a) - rank(b) || suit(a) - suit(b)],
+    ['by points', (a, b) => points(b) - points(a) || rank(a) - rank(b)],
+  ];
+  const orderKey = () => `int-order-${code}`;
+  function syncOrder() {
+    if (!order.length) { try { order = JSON.parse(localStorage.getItem(orderKey()) || '[]'); } catch { order = []; } }
+    const keep = order.filter((c) => hand.includes(c));
+    order = keep.concat(hand.filter((c) => !keep.includes(c)));
+  }
+  const saveOrder = () => localStorage.setItem(orderKey(), JSON.stringify(order));
+
+  function sortHand() {
+    const [name, fn] = SORTS[sortMode];
+    sortMode = (sortMode + 1) % SORTS.length;
+    const before = snapshot();
+    order = hand.slice().sort(fn);
+    saveOrder();
+    renderHand();
+    animate(before, []);
+    $('btnSort').textContent = `Sort ${SORTS[sortMode][0]}`;
+    toast(`Sorted ${name}.`, 1200);
+  }
+
+  // Drag a card sideways to move it. On your turn, drag it up onto the table to throw it.
+  function startDrag(e, c, el) {
+    if (e.button > 0) return;
+    const h = $('hand');
+    let x0 = e.clientX;
+    const y0 = e.clientY;
+    let dragging = false;
+    let dy = 0;
+    const move = (ev) => {
+      const dx = ev.clientX - x0;
+      dy = ev.clientY - y0;
+      if (!dragging) {
+        if (Math.hypot(dx, dy) < 8) return;
+        dragging = true;
+        el.classList.add('drag');
+      }
+      el.style.transform = `translate(${dx}px, ${dy}px) scale(1.08)`;
+      el.classList.toggle('toss', dy < -70 && myTurn() && state.phase === 'throw');
+      // Where would it go? Count the other cards whose centre is left of the pointer.
+      const others = [...h.children].filter((x) => x !== el);
+      const px = el.offsetLeft + el.offsetWidth / 2 + dx;
+      const idx = others.filter((x) => x.offsetLeft + x.offsetWidth / 2 < px).length;
+      const cur = [...h.children].indexOf(el);
+      if (idx !== cur) {
+        const before = new Map(others.map((x) => [x, x.getBoundingClientRect()]));
+        const oldLeft = el.offsetLeft;
+        h.insertBefore(el, others[idx] || null);
+        x0 += el.offsetLeft - oldLeft; // keep the card under the finger
+        el.style.transform = `translate(${ev.clientX - x0}px, ${dy}px) scale(1.08)`;
+        [...h.children].forEach((x, k) => x.style.setProperty('--k', k - (h.children.length - 1) / 2));
+        others.forEach((x) => flip(x, before.get(x), x.getBoundingClientRect()));
+      }
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      if (!dragging) return;
+      noClick = true;
+      setTimeout(() => { noClick = false; }, 0);
+      el.classList.remove('drag', 'toss');
+      order = [...h.children].map((x) => +x.dataset.c);
+      saveOrder();
+      if (dy < -70 && myTurn() && state.phase === 'throw') {
+        lifted = -1;
+        sendMsg({ type: 'throw', card: c });
+        return;
+      }
+      el.style.transform = '';
+      renderHand();
+    };
+    // Listen on the window: moving the card in the page would drop element-level tracking.
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
   }
 
   function renderPrompt() {
@@ -622,6 +713,7 @@
     const url = `${location.origin}/?room=${code}`;
     (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => toast('Link copied.'), () => toast(url, 5000));
   };
+  $('btnSort').onclick = sortHand;
   $('btnBoard').onclick = () => $('board').classList.toggle('open');
   $('btnBoardClose').onclick = () => $('board').classList.remove('open');
   $('over').addEventListener('click', (e) => { if (e.target.id === 'over') $('over').classList.add('hidden'); });

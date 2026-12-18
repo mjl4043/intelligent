@@ -21,6 +21,23 @@ async function play(page, label, bots, shots) {
   await page.screenshot({ path: path.join(OUT, `${label}-lobby.png`) });
   await page.click('#btnStart');
   await page.waitForSelector('#game:not(.hidden)');
+  // Arrange: drag the first card to the end, then check the order stuck.
+  await page.waitForSelector('#hand .card');
+  await sleep(500);
+  const ids = () => page.$$eval('#hand .card', (els) => els.map((e) => +e.dataset.c));
+  const before = await ids();
+  const box = async (sel) => (await page.$(sel)).boundingBox();
+  const a = await box('#hand .card:first-child');
+  const z = await box('#hand .card:last-child');
+  const gx = a.x + 8; // the visible left edge: on a phone the next card covers the rest
+  await page.mouse.move(gx, a.y + a.height / 2);
+  await page.mouse.down();
+  for (let s = 1; s <= 12; s++) await page.mouse.move(gx + ((z.x + z.width - a.x) * s) / 12, a.y + a.height / 2 + 4);
+  await page.mouse.up();
+  await sleep(300);
+  const after = await ids();
+  if (after[after.length - 1] !== before[0]) throw new Error(`drag did not move the card: ${before} -> ${after}`);
+  if (label === 'desktop') await page.screenshot({ path: path.join(OUT, `${label}-arranged.png`) });
   let took = false;
   let threw = 0;
   const t0 = Date.now();

@@ -108,8 +108,11 @@ select { font: inherit; color: var(--ink); background: #0006; border: 1px solid 
     linear-gradient(160deg, #a3283c, #5e1020);
   border: calc(var(--bw) * 0.08) solid #f6efdc; box-shadow: 0 2px 4px #0009; }
 .hold, .pile { position: absolute; z-index: 2; pointer-events: auto; transform: translate(-50%, -50%) rotate(var(--rot)); }
-.hold { width: 1px; height: 1px; }
-.hold .back { position: absolute; left: calc(var(--bw) * -0.5); bottom: 0; transform-origin: 50% 165%; transform: translateY(calc(var(--bw) * 0.9)) rotate(var(--f)); transition: transform .3s; }
+/* Held in the hand: the fan grows out of the player's grip on their tile, a thumb over the base. */
+.hold { --bw: clamp(17px, 4.6cqmin, 34px); width: 1px; height: 1px; z-index: 4; }
+.hold .back { position: absolute; left: calc(var(--bw) * -0.5); bottom: calc(var(--bw) * -0.25); transform-origin: 50% 90%; transform: rotate(var(--f)); transition: transform .3s; }
+.hold::after { content: ""; position: absolute; z-index: 1; left: calc(var(--bw) * -0.34); top: calc(var(--bw) * -0.12); width: calc(var(--bw) * 0.68); height: calc(var(--bw) * 0.44);
+  border-radius: 50% 50% 45% 45%; background: radial-gradient(circle at 40% 35%, #f1c9a0, #c98f62); box-shadow: 0 2px 3px #0008, inset 0 -2px 0 #0002; }
 .hold.turn .back { filter: drop-shadow(0 0 4px #e6b84f); }
 .pile { width: calc(clamp(17px, 4.6cqmin, 34px) + 12px); height: calc(clamp(17px, 4.6cqmin, 34px) * 1.4 + 12px); }
 .pile .back { --bw: clamp(14px, 3.6cqmin, 27px); }
@@ -125,6 +128,11 @@ select { font: inherit; color: var(--ink); background: #0006; border: 1px solid 
 #hand { flex: none; display: flex; justify-content: center; align-items: flex-end; padding: 18px 8px calc(20px + env(safe-area-inset-bottom)); min-height: calc(var(--hw) * 1.4 + 24px); }
 #hand .card { width: var(--hw); flex: none; transform: rotate(calc(var(--k) * var(--tilt, 1.2deg))) translateY(calc(var(--k) * var(--k) * var(--drop, 0.6px))); transition: transform .18s, box-shadow .18s, filter .2s; }
 #hand .card + .card { margin-left: var(--ov, 6px); }
+#hand .card { touch-action: none; cursor: grab; }
+#hand .card.drag { z-index: 10; transition: none !important; cursor: grabbing; box-shadow: 0 18px 30px #000c, 0 0 0 2px #59d1ff; filter: none !important; }
+#hand .card.drag.toss { box-shadow: 0 18px 30px #000c, 0 0 0 3px var(--gold), 0 0 24px #e6b84f; }
+#handWrap { position: relative; flex: none; }
+#btnSort { position: absolute; right: 6px; top: -4px; z-index: 5; padding: 4px 10px; font-size: 12px; background: #0008; }
 #hand:not(.active) .card { filter: saturate(.75) brightness(.85); }
 #hand.active .card { cursor: pointer; }
 #hand.active .card:hover { transform: translateY(-10px); }

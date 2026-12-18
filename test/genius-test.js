@@ -54,8 +54,8 @@ for (let k = 0; k < ROUNDS; k++) {
   const r = G.createRound(N, (k * 7) % N, Math.random);
   while (r.phase !== 'over') {
     const p = r.turn;
-    if (r.phase === 'throw') G.doThrow(r, p, p === g ? X.chooseThrow(G.viewFor(r, p), Math.random, BUDGET) : B.chooseThrow(r, p));
-    else G.doTake(r, p, p === g ? X.chooseTake(G.viewFor(r, p), Math.random, BUDGET) : B.chooseTake(r));
+    if (r.phase === 'throw') G.doThrow(r, p, p === g ? X.chooseThrow(G.viewFor(r, p), Math.random, BUDGET) : B.chooseThrow(r, p, Math.random, 0));
+    else G.doTake(r, p, p === g ? X.chooseTake(G.viewFor(r, p), Math.random, BUDGET) : B.chooseTake(r, 0));
   }
   if (r.result.losers.includes(g)) lost++;
 }

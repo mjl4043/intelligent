@@ -28,15 +28,24 @@ function plan(table, v) {
 }
 
 // Lower is better for the player throwing `card`. Same idea as the Smart bot, without the slow part.
-function fastScore(table, card, mineLast, left) {
+// `foes`: point cards in rival hands (in a guessed world). A table that forces them to
+// pick is good for the thrower: they can't dump those cards on it.
+function fastScore(table, card, mineLast, left, foes) {
   const p = plan(table, rank(card));
   const fade = Math.pow(0.55, left);
   if (p.first) {
-    const after = sumPoints(table) - sumPoints(p.taken);
-    return points(card) + p.cost + after * fade;
+    const after = table.filter((x) => !p.taken.includes(x));
+    return points(card) + p.cost + sumPoints(after) * fade - (foes && ROLL_DENY ? ROLL_DENY * B.denyValue(after, foes) : 0);
   }
-  return (mineLast ? (sumPoints(table) + points(card)) * fade : 0) - 0.45 * points(card);
+  const after = table.concat(card);
+  return (mineLast ? sumPoints(after) * fade : 0) - 0.45 * points(card) - (foes && ROLL_DENY ? ROLL_DENY * B.denyValue(after, foes) : 0);
 }
+const ROLL_DENY = +(process.env.ROLL_DENY ?? 0);
+const foesOf = (hands, me) => {
+  const out = [];
+  hands.forEach((h, p) => { if (p !== me) for (const c of h) if (points(c)) out.push(c); });
+  return out;
+};
 
 // Play a world to the end of the round. Returns final points per seat.
 function simulate(w, rnd) {
@@ -48,8 +57,9 @@ function simulate(w, rnd) {
     const h = hands[turn];
     if (h.length) {
       let best = -1, bs = Infinity;
+      const foes = foesOf(hands, turn);
       for (let i = 0; i < h.length; i++) {
-        const s = fastScore(table, h[i], lastTaker === turn, left - 1) + rnd() * 0.6;
+        const s = fastScore(table, h[i], lastTaker === turn, left - 1, foes) + rnd() * 0.6;
         if (s < bs) { bs = s; best = i; }
       }
       const card = h[best];
@@ -180,28 +190,7 @@ function chooseThrow(view, rnd = Math.random, budget = 250) {
   return evaluate(cands, ws, run, budget).best;
 }
 
-// Every different set of cards you could end up taking, and a first pick for each.
-function allPlans(table, v, cap = 14) {
-  const out = new Map();
-  const seen = new Set();
-  const cheap = B.bestTakes(table, v);
-  const add = (seq) => {
-    const taken = seq.flat();
-    const key = taken.slice().sort((a, b) => a - b).join(',');
-    if (!out.has(key)) out.set(key, { taken, first: seq[0] });
-  };
-  if (cheap.seq.length) add(cheap.seq);
-  (function go(t, seq) {
-    if (out.size >= cap) return;
-    const key = t.slice().sort((a, b) => a - b).join(',');
-    if (seen.has(key)) return;
-    seen.add(key);
-    const combos = B.allCombos(t, v, 30);
-    if (!combos.length) { if (seq.length) add(seq); return; }
-    for (const c of combos) go(t.filter((x) => !c.includes(x)), seq.concat([c]));
-  })(table, []);
-  return [...out.values()];
-}
+const allPlans = B.allPlans;
 
 // While picking: sometimes taking a point card now is right, because leaving it would
 // let others dump onto it, or leave a rich table for the end.
