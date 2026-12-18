@@ -26,6 +26,52 @@
   let overTimer = null;
   let lastTurnKey = '';
 
+  /* ------------------------------ voice ------------------------------ */
+  let voiceState = { on: false, muted: false, roster: {}, talking: new Set() };
+  const voice = window.createVoice({
+    send: (o) => sendMsg(o),
+    onChange: (v) => {
+      voiceState = v;
+      renderVoice();
+      if (state && state.status !== 'lobby') renderSeats(); else if (lobby) renderLobby();
+    },
+  });
+  const onVoiceIcon = (i) => (voiceState.roster[i] ? (voiceState.roster[i].muted ? ' 🔇' : ' 🎧') : '');
+  function renderVoice() {
+    const v = voiceState;
+    const narrow = window.innerWidth <= 820;
+    $('btnVoice').textContent = narrow ? (v.on ? '🎙' : '🎤') : (v.on ? '🎙 Leave' : '🎤 Voice');
+    $('btnVoice').title = v.on ? 'Leave voice chat' : 'Join voice chat';
+    $('btnVoice').classList.toggle('on', v.on);
+    $('btnMute').classList.toggle('hidden', !v.on);
+    $('btnMute').textContent = v.muted ? '🔇' : '🔊';
+    $('btnMute').title = v.muted ? 'Unmute' : 'Mute';
+    $('btnVoiceLobby').textContent = v.on ? (v.muted ? '🔇 Muted' : '🎙 Leave') : '🎤 Voice';
+    $('btnVoiceLobby').classList.toggle('on', v.on);
+  }
+  async function toggleVoice() {
+    SFX.unlock();
+    if (voice.isOn()) { voice.leave(); toast('Left voice chat', 1400); return; }
+    try {
+      await voice.join();
+      toast('🎤 You are on voice. Tap 🔊 to mute.', 2200);
+    } catch (e) {
+      // Chrome says "by system" when the phone or computer itself blocks the browser.
+      const msg = !window.isSecureContext || !navigator.mediaDevices
+        ? 'Voice needs the https link, opened in Chrome or Safari, not inside another app.'
+        : e && /system/i.test(e.message || '')
+          ? (/Android/i.test(navigator.userAgent)
+            ? 'Your phone blocks the mic for Chrome. Settings → Apps → Chrome → Permissions → Microphone → Allow.'
+            : 'Your computer blocks the mic for this browser. Mac: System Settings → Privacy & Security → Microphone → turn on your browser, then restart it.')
+          : e && e.name === 'NotAllowedError'
+            ? 'Mic blocked. Allow the mic for this site in your browser settings.'
+            : e && e.name === 'NotReadableError'
+              ? 'Another app is using the mic. Close it and try again.'
+              : 'No mic found.';
+      toast(msg, 7000);
+    }
+  }
+
   /* ----------------------------- helpers ---------------------------- */
   function toast(text, ms = 2200) {
     const t = $('toast');
@@ -104,8 +150,10 @@
       dot.style.background = `hsl(${hue(p.i)} 70% 55%)`;
       const nm = document.createElement('span');
       nm.textContent = p.name + (p.i === seat ? ' (you)' : '') + (p.i === 0 ? ' · host' : '');
+      nm.textContent += onVoiceIcon(p.i);
       li.append(dot, nm);
       if (!p.online) li.classList.add('offline');
+      if (voiceState.talking.has(p.i)) li.classList.add('talk');
       ol.append(li);
     });
     const host = seat === 0;
@@ -270,6 +318,15 @@
     st.textContent = state.pilePoints ? `${state.pilePoints[i]} pts` : '';
     info.append(nm, st);
     el.append(av, info);
+    // On voice: a headphone badge, and a green glow while they speak.
+    if (voiceState.roster[i]) {
+      const vb = document.createElement('div');
+      vb.className = 'vbadge';
+      vb.textContent = voiceState.roster[i].muted ? '🔇' : '🎧';
+      vb.title = voiceState.roster[i].muted ? 'On voice, muted' : 'On voice';
+      el.append(vb);
+    }
+    if (voiceState.talking.has(i)) el.classList.add('talk');
     const lost = state.losses ? state.losses[i] : 0;
     if (lost) { const b = document.createElement('div'); b.className = 'lost'; b.textContent = `✖${lost}`; b.title = `Lost ${lost} rounds`; el.append(b); }
     if (state.lastTaker === i && state.status === 'playing') { const m = document.createElement('div'); m.className = 'mag'; m.textContent = '🧲'; m.title = 'Picked last: gets the table at the end'; el.append(m); }
@@ -658,6 +715,7 @@
       case 'joined': {
         if (build && m.build && m.build !== build) { location.reload(); return; }
         code = m.code; seat = m.seat; token = m.token;
+        voice.setSeat(m.seat); voice.rejoin();
         localStorage.setItem(`int-token-${code}`, token);
         localStorage.setItem('int-last', code);
         history.replaceState(null, '', `/?room=${code}`);
@@ -712,6 +770,8 @@
         maybeAutoPick();
         break;
       }
+      case 'voice': voice.onRoster(m.voice); break;
+      case 'rtc': voice.onRtc(m.from, m.data); break;
       case 'error': {
         toast(m.text, 3000);
         if (/Room not found|already started/.test(m.text) && !state) {
@@ -775,6 +835,11 @@
     (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => toast('Link copied.'), () => toast(url, 5000));
   };
   $('btnSort').onclick = sortHand;
+  $('btnVoice').onclick = toggleVoice;
+  $('btnVoiceLobby').onclick = toggleVoice;
+  $('btnMute').onclick = () => voice.setMuted(!voice.isMuted());
+  window.addEventListener('resize', renderVoice);
+  renderVoice();
   $('btnBoard').onclick = () => $('board').classList.toggle('open');
   $('btnBoardClose').onclick = () => $('board').classList.remove('open');
   $('over').addEventListener('click', (e) => { if (e.target.id === 'over') $('over').classList.add('hidden'); });

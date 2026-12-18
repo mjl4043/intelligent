@@ -34,7 +34,7 @@ const CSP = [
 
 // Build id: open tabs on older code reload themselves.
 const BUILD = crypto.createHash('sha1')
-  .update(['public/app.js', 'game.js'].map((f) => fs.readFileSync(path.join(__dirname, f))).join('\n'))
+  .update(['public/app.js', 'public/voice.js', 'game.js'].map((f) => fs.readFileSync(path.join(__dirname, f))).join('\n'))
   .digest('hex').slice(0, 12);
 
 function serveStatic(req, res) {
@@ -53,13 +53,14 @@ function serveStatic(req, res) {
     res.writeHead(200, {
       'Content-Type': MIME[path.extname(file)], 'Content-Security-Policy': CSP,
       'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-cache',
+      'Permissions-Policy': 'microphone=(self), camera=()',
     });
     res.end(req.method === 'HEAD' ? undefined : data);
   });
 }
 
 const server = http.createServer(serveStatic);
-const wss = new WebSocketServer({ noServer: true, maxPayload: 2048 });
+const wss = new WebSocketServer({ noServer: true, maxPayload: 12 * 1024 }); // voice setup (SDP) needs up to ~10 KB
 server.on('upgrade', (req, socket, head) => {
   // Same-origin only: the page that opens the socket must come from this host.
   let ok = false;
@@ -191,13 +192,15 @@ wss.on('connection', (ws) => {
   let room = null;
   const seatOf = () => (room ? room.players.findIndex((p) => p.ws === ws) : -1);
   let bucket = 12;
+  let rtcBucket = 60; // WebRTC setup sends bursts of small messages (more peers here: up to 7)
   let badJoins = 0;
-  const refill = setInterval(() => { bucket = Math.min(12, bucket + 6); }, 1000);
+  const refill = setInterval(() => { bucket = Math.min(12, bucket + 6); rtcBucket = Math.min(60, rtcBucket + 30); }, 1000);
 
   const attach = (r, i) => {
     room = r;
     r.players[i].ws = ws;
     send(ws, { type: 'joined', code: r.code, seat: i, token: r.players[i].token, build: BUILD });
+    send(ws, { type: 'voice', voice: r.voice }); // who is already on voice
     if (r.round) {
       send(ws, { type: 'start', resume: true, players: publicPlayers(r), state: publicState(r) });
       sendPrivate(r, i);
@@ -208,10 +211,11 @@ wss.on('connection', (ws) => {
   };
 
   ws.on('message', (raw) => {
-    if (--bucket < 0) return;
     let m;
     try { m = JSON.parse(raw.toString()); } catch { return; }
     if (!m || typeof m !== 'object' || typeof m.type !== 'string') return;
+    // Only voice setup may use big messages, and it has its own budget.
+    if (m.type === 'rtc' ? --rtcBucket < 0 : (--bucket < 0 || raw.length > 2048)) return;
     const seat = seatOf();
     const isHost = seat === 0;
 
@@ -219,7 +223,7 @@ wss.on('connection', (ws) => {
       case 'create': {
         if (room) return;
         if (rooms.size >= MAX_ROOMS) return send(ws, { type: 'error', text: 'Server is full. Try later.' });
-        const r = { code: newCode(), status: 'lobby', players: [], opts: { livePoints: false, botLevel: 'genius' }, match: null, round: null, timer: null, stamp: 0, next: 0, deadline: null };
+        const r = { code: newCode(), status: 'lobby', players: [], opts: { livePoints: false, botLevel: 'genius' }, voice: {}, match: null, round: null, timer: null, stamp: 0, next: 0, deadline: null };
         r.players.push({ name: cleanName(m.name), token: newToken(), ws: null, bot: false });
         rooms.set(r.code, r);
         attach(r, 0);
@@ -292,6 +296,28 @@ wss.on('connection', (ws) => {
         try { pushUpdate(room, G.doTake(room.round, seat, cards)); } catch (e) { send(ws, { type: 'error', text: e.message }); }
         break;
       }
+      case 'voice': {
+        // Join, leave or mute voice. Everyone in the room learns who is on voice.
+        if (!room || seat < 0) return;
+        if (m.on) room.voice[seat] = { muted: !!m.muted }; else delete room.voice[seat];
+        broadcast(room, { type: 'voice', voice: room.voice });
+        break;
+      }
+      case 'rtc': {
+        // Pass one WebRTC setup message to another seat that is on voice in the same room.
+        // Only known fields of the right type and size go through; audio never touches the server.
+        if (!room || seat < 0 || !room.voice[seat]) return;
+        const to = m.to;
+        if (!Number.isInteger(to) || to === seat || !room.voice[to] || !room.players[to] || !room.players[to].ws) return;
+        const d = m.data;
+        if (!d || typeof d !== 'object') return;
+        const data = {};
+        if (d.sdp && typeof d.sdp === 'object' && (d.sdp.type === 'offer' || d.sdp.type === 'answer') && typeof d.sdp.sdp === 'string' && d.sdp.sdp.length < 10000) data.sdp = { type: d.sdp.type, sdp: d.sdp.sdp };
+        if (d.ice && typeof d.ice === 'object' && typeof d.ice.candidate === 'string' && d.ice.candidate.length < 1000) data.ice = { candidate: d.ice.candidate, sdpMid: typeof d.ice.sdpMid === 'string' ? d.ice.sdpMid.slice(0, 20) : null, sdpMLineIndex: Number.isInteger(d.ice.sdpMLineIndex) ? d.ice.sdpMLineIndex : null };
+        if (!data.sdp && !data.ice) return;
+        send(room.players[to].ws, { type: 'rtc', from: seat, data });
+        break;
+      }
       case 'chat': {
         if (!room || seat < 0) return;
         const text = String(m.text || '').slice(0, 120);
@@ -308,6 +334,7 @@ wss.on('connection', (ws) => {
     const seat = seatOf();
     if (seat < 0) return;
     room.players[seat].ws = null;
+    if (room.voice[seat]) { delete room.voice[seat]; broadcast(room, { type: 'voice', voice: room.voice }); }
     if (room.status === 'lobby') {
       // Lobby: free the seat. The host leaving closes the room.
       if (seat === 0) {
@@ -317,6 +344,11 @@ wss.on('connection', (ws) => {
         return;
       }
       room.players.splice(seat, 1);
+      // Seats after the one that left move down by one; voice follows them.
+      const v = {};
+      Object.keys(room.voice).map(Number).forEach((s) => { v[s > seat ? s - 1 : s] = room.voice[s]; });
+      room.voice = v;
+      broadcast(room, { type: 'voice', voice: room.voice });
       room.players.forEach((p, i) => { if (p.ws) send(p.ws, { type: 'joined', code: room.code, seat: i, token: p.token }); });
       lobbyUpdate(room);
     } else {

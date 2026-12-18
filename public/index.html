@@ -29,7 +29,10 @@
     <div id="room" class="panel hidden">
       <div class="roomhead">
         <div>Room <b id="roomCode"></b></div>
-        <button id="btnCopy" class="small">Copy link</button>
+        <div class="row">
+          <button id="btnVoiceLobby" class="small" title="Join voice chat" aria-label="Join voice chat">🎤 Voice</button>
+          <button id="btnCopy" class="small">Copy link</button>
+        </div>
       </div>
       <ol id="players"></ol>
       <div id="hostCtl">
@@ -70,6 +73,7 @@
     <header id="top">
       <div class="title">Intelligent</div>
       <div id="roundInfo"></div>
+      <span id="voiceGroup"><button id="btnVoice" class="small" title="Join voice chat" aria-label="Join voice chat">🎤 Voice</button><button id="btnMute" class="small hidden" title="Mute" aria-label="Mute">🔊</button></span>
       <button id="btnBoard" class="small" aria-label="Scoreboard">🏆</button>
     </header>
     <div id="main">
@@ -109,6 +113,7 @@
 
   <div id="toast"></div>
   <script src="/sfx.js"></script>
+  <script src="/voice.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>
