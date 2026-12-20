@@ -301,6 +301,7 @@
   }
 
   function fitTable() {
+    sizeRing();
     const D = $('felt').clientWidth;
     $('ring').style.setProperty('--cw', `${Math.round(scale * D)}px`);
     document.querySelectorAll('#table .card').forEach((el) => {
@@ -809,7 +810,17 @@
   }
 
   /* ----------------------------- timer ------------------------------ */
-  window.addEventListener('resize', () => { if (state && state.table) fitTable(); });
+  // Size the round table to the biggest square that fits, in px (no container units needed).
+  function sizeRing() {
+    const st = $('stage');
+    if (!st) return;
+    const side = Math.max(160, Math.floor(Math.min(st.clientWidth, st.clientHeight)));
+    const ring = $('ring');
+    ring.style.setProperty('--ring', `${side}px`);
+    ring.style.setProperty('--u', `${side / 100}px`);
+  }
+  new ResizeObserver(() => { sizeRing(); if (state && state.table) fitTable(); }).observe($('stage'));
+  window.addEventListener('resize', () => { sizeRing(); if (state && state.table) fitTable(); });
 
   setInterval(() => {
     const bar = $('timer');
