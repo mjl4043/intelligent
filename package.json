@@ -5,7 +5,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node test/rules-test.js && ROUNDS=60 node test/genius-test.js && node test/e2e.js",
+    "test": "node test/rules-test.js && ROUNDS=60 node test/genius-test.js && node test/e2e.js && node test/timer-test.js",
     "test:ui": "node test/ui.js && node test/voice.js"
   },
   "license": "ISC",

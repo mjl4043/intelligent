@@ -17,7 +17,7 @@ const PORT = parseInt(process.env.PORT || '3000', 10);
 const PUBLIC = path.join(__dirname, 'public');
 const MAX_ROOMS = 25;
 const MAX_CONNS = 200;
-const TURN_TIMEOUT_MS = 45000;
+const TURN_CHOICES = [0, 15, 30, 45, 60, 90]; // seconds per turn; 0 = no timer (setup option)
 const SPEED = parseFloat(process.env.SPEED || '1'); // tests only: shrink bot delays
 const BOT_NAMES = ['Ada', 'Turing', 'Nash', 'Gauss', 'Euler', 'Noether', 'Riemann', 'Hilbert'];
 
@@ -106,7 +106,7 @@ function publicState(room) {
     turn: r.turn, phase: r.phase, starter: r.starter, table: r.table,
     handCount: r.hands.map((h) => h.length), pileCount: r.piles.map((p) => p.length),
     pending: r.pending, lastTaker: r.lastTaker, result: r.result,
-    deadline: room.deadline, now: Date.now(),
+    deadline: room.deadline, limit: room.limit || 0, now: Date.now(),
   });
   if (room.opts.livePoints || r.phase === 'over') s.pilePoints = r.piles.map(G.sumPoints);
   if (r.phase === 'over') s.piles = r.piles;
@@ -154,8 +154,13 @@ function schedule(room, afterMs) {
   const r = room.round;
   const pl = room.players[r.turn];
   const auto = pl.bot || !pl.ws;
-  const wait = auto ? afterMs + (r.phase === 'take' ? 450 : 750) : afterMs + TURN_TIMEOUT_MS;
+  // Turn timer is a setup option. Off: a player who is here takes as long as they like.
+  const secs = room.opts.turnSecs || 0;
+  if (!auto && !secs) { room.deadline = null; ++room.stamp; return; }
+  const limit = secs * 1000;
+  const wait = auto ? afterMs + (r.phase === 'take' ? 450 : 750) : afterMs + limit;
   room.deadline = auto ? null : Date.now() + wait;
+  room.limit = auto ? null : limit;
   const stamp = ++room.stamp;
   room.timer = setTimeout(() => {
     if (room.stamp !== stamp || room.status !== 'playing') return;
@@ -251,7 +256,7 @@ wss.on('connection', (ws) => {
       case 'create': {
         if (room) return;
         if (rooms.size >= MAX_ROOMS) return send(ws, { type: 'error', text: 'Server is full. Try later.' });
-        const r = { code: newCode(), status: 'lobby', players: [], opts: { livePoints: false, botLevel: 'genius' }, voice: {}, ready: new Set(), shuffle: new Set(), match: null, round: null, timer: null, stamp: 0, next: 0, deadline: null };
+        const r = { code: newCode(), status: 'lobby', players: [], opts: { livePoints: false, botLevel: 'genius', turnSecs: 0 }, voice: {}, ready: new Set(), shuffle: new Set(), match: null, round: null, timer: null, stamp: 0, next: 0, deadline: null };
         r.players.push({ name: cleanName(m.name), token: newToken(), ws: null, bot: false });
         rooms.set(r.code, r);
         attach(r, 0);
@@ -298,6 +303,7 @@ wss.on('connection', (ws) => {
       case 'options': {
         if (!room || !isHost || room.status !== 'lobby') return;
         if (typeof m.livePoints === 'boolean') room.opts.livePoints = m.livePoints;
+        if (TURN_CHOICES.includes(m.turnSecs)) room.opts.turnSecs = m.turnSecs;
         if (m.botLevel === 'smart' || m.botLevel === 'genius') room.opts.botLevel = m.botLevel;
         lobbyUpdate(room);
         break;

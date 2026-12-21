@@ -143,7 +143,9 @@ select { font: inherit; color: var(--ink); background: #0006; border: 1px solid 
 #btnShuffle { margin-left: 10px; padding: 3px 10px; font-size: 12px; vertical-align: middle; }
 #btnShuffle.on { background: #3a8fd055; border-color: #8fd3ff; color: #d6efff; }
 #timer { height: 3px; width: 160px; margin: 4px auto 0; background: #ffffff14; border-radius: 2px; overflow: hidden; visibility: hidden; }
-#timer.on { visibility: visible; }
+#timer.on { visibility: visible; overflow: visible; position: relative; }
+#timer.on::after { content: attr(data-s); position: absolute; left: calc(100% + 8px); top: 50%; transform: translateY(-50%); font-size: 12px; font-weight: 700; color: var(--gold-soft); }
+#timer.low::after { color: #ff7a8a; }
 #timer i { display: block; height: 100%; width: 100%; background: var(--gold); transition: width .25s linear; }
 #timer.low i { background: var(--red); }
 
